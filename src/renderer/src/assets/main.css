@@ -1,0 +1,87 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1b1d1f;
+  color: #d5d2cb;
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei', sans-serif;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #4a4e52 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: #4a4e52;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background-clip: padding-box;
+}
+
+.n-card.n-modal,
+.n-dialog.n-modal {
+  max-height: 80vh;
+  overflow: hidden;
+}
+
+.n-card.n-modal {
+  display: flex;
+  flex-direction: column;
+}
+
+.n-card.n-modal > .n-card-header,
+.n-card.n-modal > .n-card__footer,
+.n-card.n-modal > .n-card__action,
+.n-dialog.n-modal > .n-dialog__title,
+.n-dialog.n-modal > .n-dialog__action {
+  flex: none;
+}
+
+.n-card.n-modal > .n-card-content,
+.n-dialog.n-modal > .n-dialog__content {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.n-card.n-modal > .n-card__footer {
+  padding-top: var(--n-padding-bottom);
+}
+
+.n-dialog.n-modal > .n-dialog__action {
+  margin-top: 16px;
+}
+
+.n-dialog.n-modal {
+  display: flex;
+  flex-direction: column;
+}

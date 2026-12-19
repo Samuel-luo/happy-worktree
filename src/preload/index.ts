@@ -1,0 +1,63 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { electronAPI } from '@electron-toolkit/preload'
+import type { CloneRepoPayload, CreateWorktreePayload, Settings } from '../shared/types.ts'
+
+const api = {
+  listRepos: () => ipcRenderer.invoke('repos:list'),
+  addRepo: () => ipcRenderer.invoke('repos:add'),
+  addRepoPaths: (repoPaths: string[]) => ipcRenderer.invoke('repos:addPaths', repoPaths),
+  removeRepo: (repoPath: string) => ipcRenderer.invoke('repos:remove', repoPath),
+  cloneRepo: (payload: CloneRepoPayload) => ipcRenderer.invoke('repos:clone', payload),
+  setRepoGroup: (repoPath: string, groupId?: string) =>
+    ipcRenderer.invoke('repos:setGroup', repoPath, groupId),
+  listGroups: () => ipcRenderer.invoke('groups:list'),
+  createGroup: (name: string) => ipcRenderer.invoke('groups:create', name),
+  renameGroup: (groupId: string, name: string) =>
+    ipcRenderer.invoke('groups:rename', groupId, name),
+  removeGroup: (groupId: string) => ipcRenderer.invoke('groups:remove', groupId),
+  listWorktrees: () => ipcRenderer.invoke('worktrees:list'),
+  listBranches: (repoPath: string) => ipcRenderer.invoke('worktrees:branches', repoPath),
+  suggestPath: (name: string, repoPath?: string) =>
+    ipcRenderer.invoke('worktrees:suggestPath', name, repoPath),
+  inspectWorktree: (targetPath: string) => ipcRenderer.invoke('worktrees:inspect', targetPath),
+  createWorktree: (payload: CreateWorktreePayload) =>
+    ipcRenderer.invoke('worktrees:create', payload),
+  renameWorktree: (worktreePath: string, name: string) =>
+    ipcRenderer.invoke('worktrees:rename', worktreePath, name),
+  isDirty: (worktreePath: string) => ipcRenderer.invoke('worktrees:dirty', worktreePath),
+  listWorktreeIssues: (worktreePath: string) =>
+    ipcRenderer.invoke('worktrees:issues', worktreePath),
+  listWorktreeLeftovers: (worktreePath: string) =>
+    ipcRenderer.invoke('worktrees:leftovers', worktreePath),
+  removeWorktreeMember: (worktreePath: string, checkoutPath: string, force: boolean) =>
+    ipcRenderer.invoke('worktrees:removeMember', worktreePath, checkoutPath, force),
+  removeWorktreeMemberBranch: (worktreePath: string, checkoutPath: string, branch: string) =>
+    ipcRenderer.invoke('worktrees:removeMemberBranch', worktreePath, checkoutPath, branch),
+  cleanupWorktreeRoot: (worktreePath: string, removeRoot: boolean) =>
+    ipcRenderer.invoke('worktrees:cleanupRoot', worktreePath, removeRoot),
+  forgetWorktree: (worktreePath: string) => ipcRenderer.invoke('worktrees:forget', worktreePath),
+  detectApps: () => ipcRenderer.invoke('apps:detect'),
+  openIde: (targetPath: string, appId?: string) =>
+    ipcRenderer.invoke('open:ide', targetPath, appId),
+  openTerminal: (targetPath: string, appId?: string) =>
+    ipcRenderer.invoke('open:terminal', targetPath, appId),
+  reveal: (targetPath: string) => ipcRenderer.invoke('open:reveal', targetPath),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  saveSettings: (settings: Settings) => ipcRenderer.invoke('settings:set', settings),
+  pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
+  pickApplication: () => ipcRenderer.invoke('apps:pick')
+}
+
+if (process.contextIsolated) {
+  try {
+    contextBridge.exposeInMainWorld('electron', electronAPI)
+    contextBridge.exposeInMainWorld('api', api)
+  } catch (error) {
+    console.error(error)
+  }
+} else {
+  // @ts-ignore (define in dts)
+  window.electron = electronAPI
+  // @ts-ignore (define in dts)
+  window.api = api
+}

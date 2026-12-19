@@ -1,0 +1,64 @@
+import { ElectronAPI } from '@electron-toolkit/preload'
+import type {
+  CloneRepoPayload,
+  RepoBranches,
+  CreateWorktreePayload,
+  CustomApp,
+  DetectedApps,
+  AddRepoResult,
+  RepoGroup,
+  RepoView,
+  Settings,
+  WorktreeIssue,
+  WorktreeMemberRecord,
+  WorktreeView
+} from '../shared/types.ts'
+
+export type HappyWorktreeApi = {
+  listRepos: () => Promise<RepoView[]>
+  addRepo: () => Promise<AddRepoResult>
+  addRepoPaths: (repoPaths: string[]) => Promise<RepoView[]>
+  removeRepo: (repoPath: string) => Promise<void>
+  cloneRepo: (payload: CloneRepoPayload) => Promise<RepoView>
+  setRepoGroup: (repoPath: string, groupId?: string) => Promise<void>
+  listGroups: () => Promise<RepoGroup[]>
+  createGroup: (name: string) => Promise<RepoGroup>
+  renameGroup: (groupId: string, name: string) => Promise<void>
+  removeGroup: (groupId: string) => Promise<void>
+  listWorktrees: () => Promise<WorktreeView[]>
+  listBranches: (repoPath: string) => Promise<RepoBranches>
+  suggestPath: (name: string, repoPath?: string) => Promise<string>
+  inspectWorktree: (targetPath: string) => Promise<WorktreeMemberRecord[]>
+  createWorktree: (payload: CreateWorktreePayload) => Promise<WorktreeView>
+  renameWorktree: (worktreePath: string, name: string) => Promise<WorktreeView>
+  isDirty: (worktreePath: string) => Promise<boolean>
+  listWorktreeIssues: (worktreePath: string) => Promise<WorktreeIssue[]>
+  listWorktreeLeftovers: (worktreePath: string) => Promise<string[]>
+  removeWorktreeMember: (
+    worktreePath: string,
+    checkoutPath: string,
+    force: boolean
+  ) => Promise<{ branch: string }>
+  removeWorktreeMemberBranch: (
+    worktreePath: string,
+    checkoutPath: string,
+    branch: string
+  ) => Promise<void>
+  cleanupWorktreeRoot: (worktreePath: string, removeRoot: boolean) => Promise<void>
+  forgetWorktree: (worktreePath: string) => Promise<void>
+  detectApps: () => Promise<DetectedApps>
+  openIde: (targetPath: string, appId?: string) => Promise<void>
+  openTerminal: (targetPath: string, appId?: string) => Promise<void>
+  reveal: (targetPath: string) => Promise<void>
+  getSettings: () => Promise<Settings>
+  saveSettings: (settings: Settings) => Promise<Settings>
+  pickDirectory: () => Promise<string | null>
+  pickApplication: () => Promise<CustomApp | null>
+}
+
+declare global {
+  interface Window {
+    electron: ElectronAPI
+    api: HappyWorktreeApi
+  }
+}

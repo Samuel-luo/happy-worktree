@@ -1,0 +1,277 @@
+import { existsSync, mkdirSync, readdirSync, statSync } from 'fs'
+import { basename, dirname, join, resolve } from 'path'
+import type {
+  BranchInfo,
+  CreateGitWorktreePayload,
+  Settings,
+  WorktreeInfo
+} from '../../shared/types.ts'
+import { assertBranchName } from './repo.ts'
+import { runGit, runGitAllowFail } from './exec.ts'
+
+type ListOptions = {
+  includeStatus?: boolean
+}
+
+export function normalizePath(value: string): string {
+  return resolve(value)
+}
+
+export function samePath(left: string, right: string): boolean {
+  const a = normalizePath(left)
+  const b = normalizePath(right)
+  return process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+function parsePorcelain(output: string): Omit<WorktreeInfo, 'dirty' | 'missing' | 'shortHead'>[] {
+  if (!output) {
+    return []
+  }
+
+  const blocks = output.split(/\n\n+/)
+  return blocks.map((block, index) => {
+    const lines = block.split('\n')
+    const pathLine = lines.find((line) => line.startsWith('worktree '))
+    const headLine = lines.find((line) => line.startsWith('HEAD '))
+    const branchLine = lines.find((line) => line.startsWith('branch '))
+    const detached = lines.includes('detached')
+    const locked = lines.some((line) => line === 'locked' || line.startsWith('locked '))
+    const prunable = lines.some((line) => line === 'prunable' || line.startsWith('prunable '))
+    const branchRef = branchLine?.slice('branch '.length) ?? ''
+
+    return {
+      path: pathLine?.slice('worktree '.length) ?? '',
+      head: headLine?.slice('HEAD '.length) ?? '',
+      branch: detached || !branchRef ? null : branchRef.replace(/^refs\/heads\//, ''),
+      isMain: index === 0,
+      locked,
+      prunable
+    }
+  })
+}
+
+async function readDirty(worktreePath: string): Promise<boolean> {
+  const status = await runGitAllowFail(worktreePath, ['status', '--porcelain'])
+  return Boolean(status)
+}
+
+export async function listWorktrees(
+  repoPath: string,
+  options: ListOptions = {}
+): Promise<WorktreeInfo[]> {
+  const includeStatus = options.includeStatus ?? true
+  const output = await runGit(repoPath, ['worktree', 'list', '--porcelain'])
+  const parsed = parsePorcelain(output)
+
+  const result: WorktreeInfo[] = []
+  for (const item of parsed) {
+    const missing = !existsSync(item.path)
+    const dirty = includeStatus && !missing ? await readDirty(item.path) : false
+    result.push({
+      ...item,
+      shortHead: item.head.slice(0, 7),
+      dirty,
+      missing
+    })
+  }
+  return result
+}
+
+export async function readDefaultBranch(repoPath: string): Promise<string> {
+  const remoteHead = await runGitAllowFail(repoPath, [
+    'symbolic-ref',
+    '--quiet',
+    '--short',
+    'refs/remotes/origin/HEAD'
+  ])
+  const remoteBranch = remoteHead?.split('/').slice(1).join('/')
+  if (remoteBranch) {
+    return remoteBranch
+  }
+
+  for (const candidate of ['main', 'master']) {
+    const exists = await runGitAllowFail(repoPath, [
+      'show-ref',
+      '--verify',
+      '--quiet',
+      `refs/heads/${candidate}`
+    ])
+    if (exists !== null) {
+      return candidate
+    }
+  }
+
+  const current = await runGitAllowFail(repoPath, ['rev-parse', '--abbrev-ref', 'HEAD'])
+  return current && current !== 'HEAD' ? current : 'HEAD'
+}
+
+export async function listBranches(repoPath: string): Promise<BranchInfo[]> {
+  const output = await runGit(repoPath, [
+    'for-each-ref',
+    '--format=%(refname)%09%(refname:short)%09%(HEAD)',
+    'refs/heads',
+    'refs/remotes'
+  ])
+
+  const worktrees = await listWorktrees(repoPath, { includeStatus: false })
+  const usedBy = new Map<string, string>()
+  for (const worktree of worktrees) {
+    if (worktree.branch) {
+      usedBy.set(worktree.branch, worktree.path)
+    }
+  }
+
+  if (!output) {
+    return []
+  }
+
+  return output
+    .split('\n')
+    .map((line) => line.split('\t'))
+    .filter((parts) => parts.length >= 2)
+    .filter(([refname]) => !refname.endsWith('/HEAD'))
+    .map(([refname, name, head]) => {
+      const kind = refname.startsWith('refs/remotes/') ? 'remote' : 'local'
+      const localName = kind === 'remote' ? name.split('/').slice(1).join('/') : name
+      return {
+        name,
+        kind,
+        current: head === '*',
+        usedBy: kind === 'local' ? (usedBy.get(name) ?? null) : (usedBy.get(localName) ?? null)
+      } satisfies BranchInfo
+    })
+}
+
+export function slugBranch(branch: string): string {
+  return (
+    branch
+      .replace(/[\\/]+/g, '-')
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'worktree'
+  )
+}
+
+export function suggestWorktreePath(repoPath: string, branch: string, settings: Settings): string {
+  const repoName = basename(repoPath)
+  const slug = slugBranch(branch)
+
+  if (settings.pathMode === 'root' && settings.worktreeRoot) {
+    return join(settings.worktreeRoot, repoName, slug)
+  }
+
+  return join(dirname(repoPath), `${repoName}-${slug}`)
+}
+
+export async function createWorktree(payload: CreateGitWorktreePayload): Promise<WorktreeInfo> {
+  const repoPath = payload.repoPath
+  const targetPath = resolve(payload.targetPath)
+  const branch = payload.branch.trim()
+
+  if (!branch) {
+    throw new Error('请填写分支名')
+  }
+  if (existsSync(targetPath)) {
+    if (!statSync(targetPath).isDirectory() || readdirSync(targetPath).length > 0) {
+      throw new Error('目标目录已存在且不是空目录')
+    }
+  }
+
+  mkdirSync(dirname(targetPath), { recursive: true })
+
+  await assertBranchName(repoPath, branch)
+
+  const worktrees = await listWorktrees(repoPath, { includeStatus: false })
+  const occupied = worktrees.find((item) => item.branch === branch)
+  if (occupied) {
+    throw new Error(`分支 ${branch} 已在 ${occupied.path} 中使用`)
+  }
+
+  const branches = await listBranches(repoPath)
+
+  if (payload.source === 'local') {
+    const local = branches.find((item) => item.kind === 'local' && item.name === branch)
+    if (!local) {
+      throw new Error(`本地分支不存在：${branch}`)
+    }
+    await runGit(repoPath, ['worktree', 'add', targetPath, branch])
+  } else if (payload.source === 'remote') {
+    const remoteBranch = payload.remoteBranch?.trim()
+    if (!remoteBranch) {
+      throw new Error('请选择远程分支')
+    }
+    const remote = branches.find((item) => item.kind === 'remote' && item.name === remoteBranch)
+    if (!remote) {
+      throw new Error(`远程分支不存在：${remoteBranch}`)
+    }
+    const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
+    if (localExists) {
+      await runGit(repoPath, ['worktree', 'add', targetPath, branch])
+    } else {
+      await runGit(repoPath, ['worktree', 'add', '--track', '-b', branch, targetPath, remoteBranch])
+    }
+  } else {
+    const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
+    if (localExists) {
+      throw new Error(`本地分支已存在：${branch}`)
+    }
+    const startPoint = payload.startPoint?.trim() || 'HEAD'
+    await runGit(repoPath, ['worktree', 'add', '-b', branch, targetPath, startPoint])
+  }
+
+  const created = (await listWorktrees(repoPath)).find((item) => samePath(item.path, targetPath))
+  if (!created) {
+    throw new Error('worktree 已创建，但列表刷新失败')
+  }
+  return created
+}
+
+export async function isWorktreeDirty(worktreePath: string): Promise<boolean> {
+  if (!existsSync(worktreePath)) {
+    return false
+  }
+  return readDirty(worktreePath)
+}
+
+export async function removeWorktree(
+  repoPath: string,
+  worktreePath: string,
+  force: boolean
+): Promise<void> {
+  const worktrees = await listWorktrees(repoPath, { includeStatus: false })
+  const target = worktrees.find((item) => samePath(item.path, worktreePath))
+  if (!target) {
+    throw new Error('找不到这个 worktree')
+  }
+  if (target.isMain) {
+    throw new Error('主工作区不能删除')
+  }
+
+  const args = force
+    ? ['worktree', 'remove', '--force', worktreePath]
+    : ['worktree', 'remove', worktreePath]
+  await runGit(repoPath, args)
+}
+
+export async function deleteLocalBranch(repoPath: string, branch: string): Promise<void> {
+  const name = branch.trim()
+  if (!name || name === 'HEAD') {
+    return
+  }
+
+  const worktrees = await listWorktrees(repoPath, { includeStatus: false })
+  if (worktrees.some((item) => item.branch === name)) {
+    return
+  }
+
+  const exists = await runGitAllowFail(repoPath, [
+    'show-ref',
+    '--verify',
+    '--quiet',
+    `refs/heads/${name}`
+  ])
+  if (exists === null) {
+    return
+  }
+
+  await runGit(repoPath, ['branch', '-D', name])
+}

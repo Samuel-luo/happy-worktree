@@ -1,0 +1,148 @@
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - package.json
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: check
+        env:
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, subprocess
+
+          new = json.load(open("package.json"))["version"]
+          before = os.environ["BEFORE"]
+          zero = "0000000000000000000000000000000000000000"
+          if before == zero:
+              changed = True
+          else:
+              try:
+                  raw = subprocess.check_output(
+                      [
+                          "gh", "api",
+                          f"repos/{os.environ['REPO']}/contents/package.json?ref={before}",
+                          "--jq", ".content",
+                      ],
+                      text=True,
+                      stderr=subprocess.DEVNULL,
+                  )
+                  old = json.loads(base64.b64decode(raw.strip()).decode())["version"]
+                  changed = new != old
+              except (subprocess.CalledProcessError, KeyError, json.JSONDecodeError):
+                  changed = True
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"changed={'true' if changed else 'false'}\n")
+          PY
+
+  build-mac:
+    needs: version
+    if: needs.version.outputs.changed == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:mac -- --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  build-win:
+    needs: version
+    if: needs.version.outputs.changed == 'true'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm build:win -- --publish never
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win
+          path: dist/*-setup.exe
+          if-no-files-found: error
+
+  publish:
+    needs: [version, build-mac, build-win]
+    if: needs.version.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Add stable filename
+        run: |
+          version=$(node -p "require('./package.json').version")
+          cp "dist/happy-worktree-${version}.dmg" dist/happy-worktree.dmg
+          cp "dist/happy-worktree-${version}-setup.exe" dist/happy-worktree-setup.exe
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${VERSION}"
+          assets=(
+            "dist/happy-worktree-${VERSION}.dmg"
+            dist/happy-worktree.dmg
+            "dist/happy-worktree-${VERSION}-setup.exe"
+            dist/happy-worktree-setup.exe
+          )
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release ${tag} already exists" >&2
+            exit 1
+          fi
+          gh release create "$tag" "${assets[@]}" \
+            --target "${GITHUB_SHA}" \
+            --title "$tag" \
+            --generate-notes

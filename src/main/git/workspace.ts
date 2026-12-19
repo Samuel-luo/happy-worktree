@@ -1,0 +1,377 @@
+import { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync } from 'fs'
+import { basename, dirname, join, resolve } from 'path'
+import type {
+  CreateWorktreePayload,
+  Settings,
+  WorktreeMemberRecord,
+  WorktreeMemberView,
+  WorktreeRecord,
+  WorktreeView
+} from '../../shared/types.ts'
+import { runGit, runGitAllowFail } from './exec.ts'
+import {
+  createWorktree,
+  deleteLocalBranch,
+  isWorktreeDirty,
+  listWorktrees,
+  removeWorktree,
+  samePath,
+  slugBranch
+} from './worktree.ts'
+import { getRepos, getSettings, getWorktrees, setWorktrees } from '../store/config.ts'
+
+function memberFolderName(repoPath: string, used: Set<string>): string {
+  const base = basename(repoPath)
+  let name = base
+  let index = 2
+  while (used.has(name.toLowerCase())) {
+    name = `${base}-${index}`
+    index += 1
+  }
+  used.add(name.toLowerCase())
+  return name
+}
+
+async function readMemberView(
+  member: WorktreeRecord['members'][number]
+): Promise<WorktreeMemberView> {
+  const repo = getRepos().find((item) => samePath(item.path, member.repoPath))
+  const missing = !existsSync(member.checkoutPath)
+  const dirty = missing ? false : await isWorktreeDirty(member.checkoutPath)
+  const head = missing
+    ? ''
+    : ((await runGitAllowFail(member.checkoutPath, ['rev-parse', 'HEAD'])) ?? '')
+
+  return {
+    ...member,
+    repoName: repo?.name ?? basename(member.repoPath),
+    dirty,
+    missing,
+    shortHead: head.slice(0, 7)
+  }
+}
+
+async function toView(record: WorktreeRecord): Promise<WorktreeView> {
+  const members = await Promise.all(record.members.map((member) => readMemberView(member)))
+  return {
+    path: record.path,
+    name: record.name,
+    createdAt: record.createdAt,
+    missing: !existsSync(record.path),
+    members
+  }
+}
+
+export function suggestWorktreePath(
+  name: string,
+  repoPath: string | undefined,
+  settings: Settings
+): string {
+  const slug = slugBranch(name)
+  if (settings.pathMode === 'root' && settings.worktreeRoot) {
+    return join(settings.worktreeRoot, slug)
+  }
+  if (repoPath) {
+    return join(dirname(repoPath), slug)
+  }
+  return slug
+}
+
+export async function listWorkspaceWorktrees(): Promise<WorktreeView[]> {
+  return Promise.all(getWorktrees().map((record) => toView(record)))
+}
+
+async function readCheckoutMember(checkoutPath: string): Promise<WorktreeMemberRecord | null> {
+  const inside = await runGitAllowFail(checkoutPath, ['rev-parse', '--is-inside-work-tree'])
+  if (inside !== 'true') {
+    return null
+  }
+
+  const toplevel = await runGit(checkoutPath, ['rev-parse', '--show-toplevel'])
+  if (!samePath(toplevel, checkoutPath)) {
+    return null
+  }
+
+  const commonDir = await runGit(toplevel, [
+    'rev-parse',
+    '--path-format=absolute',
+    '--git-common-dir'
+  ])
+  const repoPath = basename(commonDir) === '.git' ? dirname(commonDir) : toplevel
+  const branch = (await runGitAllowFail(toplevel, ['rev-parse', '--abbrev-ref', 'HEAD'])) ?? 'HEAD'
+
+  return {
+    repoPath,
+    checkoutPath: toplevel,
+    branch
+  }
+}
+
+export async function inspectExistingWorktree(targetPath: string): Promise<WorktreeMemberRecord[]> {
+  const resolved = resolve(targetPath)
+  if (!existsSync(resolved) || !statSync(resolved).isDirectory()) {
+    return []
+  }
+
+  const self = await readCheckoutMember(resolved)
+  if (self) {
+    return [self]
+  }
+
+  const members: WorktreeMemberRecord[] = []
+  for (const entry of readdirSync(resolved, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('.')) {
+      continue
+    }
+    const member = await readCheckoutMember(join(resolved, entry.name))
+    if (member) {
+      members.push(member)
+    }
+  }
+  return members
+}
+
+async function importExistingWorkspace(name: string, targetPath: string): Promise<WorktreeView> {
+  const members = await inspectExistingWorktree(targetPath)
+  if (members.length === 0) {
+    throw new Error('这个目录里没有 Git worktree')
+  }
+
+  const record: WorktreeRecord = {
+    path: targetPath,
+    name,
+    createdAt: Date.now(),
+    members
+  }
+  setWorktrees([...getWorktrees(), record])
+  return toView(record)
+}
+
+export async function createWorkspaceWorktree(
+  payload: CreateWorktreePayload
+): Promise<WorktreeView> {
+  const name = payload.name.trim()
+  const targetPath = resolve(payload.targetPath)
+
+  if (!name) {
+    throw new Error('请填写 worktree 名称')
+  }
+  if (getWorktrees().some((item) => samePath(item.path, targetPath))) {
+    throw new Error('这个 worktree 已经存在')
+  }
+  if (payload.existing) {
+    if (!existsSync(targetPath) || !statSync(targetPath).isDirectory()) {
+      throw new Error('请选择已有的 worktree 目录')
+    }
+    return importExistingWorkspace(name, targetPath)
+  }
+  if (existsSync(targetPath)) {
+    if (!statSync(targetPath).isDirectory() || readdirSync(targetPath).length > 0) {
+      throw new Error('目标目录已存在且不是空目录')
+    }
+  }
+  if (payload.members.length === 0) {
+    throw new Error('请至少选择一个基础仓库')
+  }
+
+  const createdRoot = !existsSync(targetPath)
+  const usedNames = new Set<string>()
+  const created: WorktreeRecord['members'] = []
+
+  try {
+    if (payload.members.length > 1) {
+      mkdirSync(targetPath, { recursive: true })
+    }
+
+    for (const member of payload.members) {
+      const checkoutPath =
+        payload.members.length === 1
+          ? targetPath
+          : join(targetPath, memberFolderName(member.repoPath, usedNames))
+
+      const gitWorktree = await createWorktree({
+        repoPath: member.repoPath,
+        source: member.source,
+        branch: member.branch,
+        remoteBranch: member.remoteBranch,
+        startPoint: member.startPoint,
+        targetPath: checkoutPath
+      })
+
+      created.push({
+        repoPath: member.repoPath,
+        checkoutPath,
+        branch: gitWorktree.branch ?? member.branch
+      })
+    }
+  } catch (error) {
+    for (const member of created) {
+      try {
+        await removeWorktree(member.repoPath, member.checkoutPath, true)
+      } catch {
+        // Keep rolling back the rest.
+      }
+    }
+    if (
+      createdRoot &&
+      payload.members.length > 1 &&
+      existsSync(targetPath) &&
+      readdirSync(targetPath).length === 0
+    ) {
+      rmdirSync(targetPath)
+    }
+    throw error
+  }
+
+  const record: WorktreeRecord = {
+    path: targetPath,
+    name,
+    createdAt: Date.now(),
+    members: created
+  }
+  setWorktrees([...getWorktrees(), record])
+  return toView(record)
+}
+
+export async function renameWorkspaceWorktree(
+  worktreePath: string,
+  name: string
+): Promise<WorktreeView> {
+  const nextName = name.trim()
+  if (!nextName) {
+    throw new Error('请填写 worktree 名称')
+  }
+
+  const records = getWorktrees()
+  const record = records.find((item) => samePath(item.path, worktreePath))
+  if (!record) {
+    throw new Error('找不到这个 worktree')
+  }
+
+  const next = records.map((item) =>
+    samePath(item.path, worktreePath) ? { ...item, name: nextName } : item
+  )
+  setWorktrees(next)
+  return toView({ ...record, name: nextName })
+}
+
+export async function isWorkspaceDirty(worktreePath: string): Promise<boolean> {
+  const issues = await listWorkspaceIssues(worktreePath)
+  return issues.some((issue) => issue.reason === '有未提交改动')
+}
+
+export async function listWorkspaceIssues(
+  worktreePath: string
+): Promise<Array<{ name: string; path: string; reason: string }>> {
+  const record = getWorktrees().find((item) => samePath(item.path, worktreePath))
+  if (!record) {
+    throw new Error('找不到这个 worktree')
+  }
+
+  const issues: Array<{ name: string; path: string; reason: string }> = []
+  for (const member of record.members) {
+    const repo = getRepos().find((item) => samePath(item.path, member.repoPath))
+    const name = repo?.name ?? basename(member.repoPath)
+    if (!existsSync(member.checkoutPath)) {
+      issues.push({ name, path: member.checkoutPath, reason: '目录缺失' })
+      continue
+    }
+    if (await isWorktreeDirty(member.checkoutPath)) {
+      issues.push({ name, path: member.checkoutPath, reason: '有未提交改动' })
+    }
+  }
+  return issues
+}
+
+export function listWorkspaceLeftovers(worktreePath: string): string[] {
+  const record = getWorktrees().find((item) => samePath(item.path, worktreePath))
+  if (!record) {
+    throw new Error('找不到这个 worktree')
+  }
+  if (record.members.length <= 1 || !existsSync(record.path)) {
+    return []
+  }
+
+  return readdirSync(record.path)
+    .map((name) => join(record.path, name))
+    .filter(
+      (entryPath) => !record.members.some((member) => samePath(member.checkoutPath, entryPath))
+    )
+}
+
+function getWorkspaceRecord(worktreePath: string): WorktreeRecord {
+  const record = getWorktrees().find((item) => samePath(item.path, worktreePath))
+  if (!record) {
+    throw new Error('找不到这个 worktree')
+  }
+  return record
+}
+
+function getWorkspaceMember(
+  record: WorktreeRecord,
+  checkoutPath: string
+): WorktreeRecord['members'][number] {
+  const member = record.members.find((item) => samePath(item.checkoutPath, checkoutPath))
+  if (!member) {
+    throw new Error('找不到这个仓库 worktree')
+  }
+  return member
+}
+
+export async function removeWorkspaceMemberWorktree(
+  worktreePath: string,
+  checkoutPath: string,
+  force: boolean
+): Promise<{ branch: string }> {
+  const record = getWorkspaceRecord(worktreePath)
+  const member = getWorkspaceMember(record, checkoutPath)
+  let branch = member.branch
+
+  if (existsSync(member.checkoutPath)) {
+    const worktrees = await listWorktrees(member.repoPath, { includeStatus: false })
+    const target = worktrees.find((item) => samePath(item.path, member.checkoutPath))
+    branch = target?.branch ?? member.branch
+    await removeWorktree(member.repoPath, member.checkoutPath, force)
+  }
+
+  return { branch }
+}
+
+export async function removeWorkspaceMemberBranch(
+  worktreePath: string,
+  checkoutPath: string,
+  branch: string
+): Promise<void> {
+  const record = getWorkspaceRecord(worktreePath)
+  const member = getWorkspaceMember(record, checkoutPath)
+  if (existsSync(member.checkoutPath)) {
+    throw new Error('worktree 仍在，无法删除分支')
+  }
+  await deleteLocalBranch(member.repoPath, branch || member.branch)
+}
+
+export function cleanupWorkspaceRoot(worktreePath: string, removeRoot: boolean): void {
+  const record = getWorkspaceRecord(worktreePath)
+  if (record.members.length <= 1 || !existsSync(record.path)) {
+    return
+  }
+  if (removeRoot) {
+    rmSync(record.path, { recursive: true, force: true })
+    return
+  }
+  if (readdirSync(record.path).length === 0) {
+    rmdirSync(record.path)
+  }
+}
+
+export function forgetWorkspaceWorktree(worktreePath: string): void {
+  const records = getWorktrees()
+  if (!records.some((item) => samePath(item.path, worktreePath))) {
+    throw new Error('找不到这个 worktree')
+  }
+  setWorktrees(records.filter((item) => !samePath(item.path, worktreePath)))
+}
+
+export function suggestWorkspacePath(name: string, repoPath?: string): string {
+  return suggestWorktreePath(name, repoPath, getSettings())
+}
