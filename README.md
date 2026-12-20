@@ -10,7 +10,7 @@ English | [中文](README.zh.md)
 ```mermaid
 flowchart TD
   A[Download installer] --> B[Install the app]
-  B --> C[Remove quarantine on macOS]
+  B --> C[Allow the app in Privacy and Security]
   C --> D[Open Happy Worktree]
   D --> E[Add base repos]
   E --> F[Create a worktree]
@@ -41,13 +41,7 @@ On macOS, open the dmg and drag `Happy Worktree.app` into Applications. On Windo
 
 ## First launch
 
-The macOS build is ad-hoc signed and not notarized. A browser download adds a quarantine flag, so macOS may say the app is damaged and ask you to move it to the Trash. Remove the flag in Terminal first:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Happy Worktree.app"
-```
-
-Then open the app. Repeat this after every new download.
+The macOS build is ad-hoc signed and not notarized. After a browser download, the first launch is blocked. Open the app once, then go to **System Settings → Privacy & Security** and choose **Open Anyway**. Repeat this after every new download.
 
 On Windows, if SmartScreen appears, choose to run the app anyway.
 

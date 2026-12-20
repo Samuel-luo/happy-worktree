@@ -10,7 +10,7 @@
 ```mermaid
 flowchart TD
   A[下载安装包] --> B[安装应用]
-  B --> C[macOS 去掉隔离标记]
+  B --> C[在隐私与安全性中放行]
   C --> D[打开 Happy Worktree]
   D --> E[添加基础仓库]
   E --> F[新建 worktree]
@@ -41,13 +41,7 @@ macOS 打开 dmg 后，把 `Happy Worktree.app` 拖进「应用程序」。Windo
 
 ## 首次打开
 
-当前 macOS 包使用 ad-hoc 签名，没有公证。浏览器下载会带上隔离标记，直接打开时系统可能提示已损坏并要求移到废纸篓。先在终端去掉隔离：
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Happy Worktree.app"
-```
-
-然后再打开应用。每次重新下载后都要再执行一次。
+当前 macOS 包使用 ad-hoc 签名，没有公证。浏览器下载后第一次打开会被拦截。先打开一次应用，再到 **系统设置 → 隐私与安全性** 选择 **仍要打开**。每次重新下载后都要再放行一次。
 
 Windows 若出现 SmartScreen 提示，选择仍要运行即可。
 
