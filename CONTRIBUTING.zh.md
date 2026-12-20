@@ -15,7 +15,7 @@ flowchart TD
   C --> D
   D --> E
   F[维护者自己的修改] --> E
-  E --> G[PR CI check]
+  E --> G[PR CI alls-green]
   G --> H[Squash 合并到 main]
 ```
 
@@ -57,6 +57,6 @@ flowchart TD
 
 Pull request 的目标分支是 `main`。按模板填写：改了什么、为什么改、如何验证；有对应 Issue 就写上。
 
-等待 PR CI。必须通过的检查是 `check`。评审意见继续在同一分支上修改。合并后删除该分支。
+等待 PR CI。必须通过的检查是 `alls-green`。评审意见继续在同一分支上修改。合并后删除该分支。
 
 这个项目用 squash 合并，Issue 可选，所有改动都走 pull request。

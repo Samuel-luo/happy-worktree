@@ -12,7 +12,7 @@ flowchart TD
   A[Conventional Commits 提交] --> B["pnpm changeset:gen"]
   B --> C[用不带类型前缀的说明提交 markdown]
   C --> D[打开 pull request]
-  D --> E[PR CI check]
+  D --> E[PR CI alls-green]
   E --> F[Squash 合并到 main]
   F --> G[Actions 开版本 PR]
   G --> H[合并版本 PR]
@@ -60,7 +60,7 @@ pnpm changeset:gen
 
 ## Pull request
 
-打开 pull request 后，[`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) 会跑格式检查、lint、类型检查和构建。必须通过的检查是 `check`。
+打开 pull request 后，[`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) 会跑格式检查、lint、类型检查和构建，由 `alls-green` 汇总。必须通过的检查是 `alls-green`。
 
 ## 发布
 

@@ -12,7 +12,7 @@ flowchart TD
   A[Conventional Commits] --> B["pnpm changeset:gen"]
   B --> C[Commit the markdown without a type prefix]
   C --> D[Open a pull request]
-  D --> E[PR CI check]
+  D --> E[PR CI alls-green]
   E --> F[Squash merge to main]
   F --> G[Actions opens a version PR]
   G --> H[Merge the version PR]
@@ -60,7 +60,7 @@ Commit the generated `.changeset/*.md` with the code. Do not use a `feat:` or `f
 
 ## Pull request
 
-After you open a pull request, [`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) runs format check, lint, typecheck, and build. The required check is `check`.
+After you open a pull request, [`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) runs format check, lint, typecheck, and build. `alls-green` aggregates the results. The required check is `alls-green`.
 
 ## Release
 
