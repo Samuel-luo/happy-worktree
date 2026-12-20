@@ -49,7 +49,7 @@ External contributors fork the repository, then create a branch from the latest 
 
 ## Commit rules
 
-Use [Conventional Commits](https://www.conventionalcommits.org/). `feat` is a minor bump. A `!` or `BREAKING CHANGE:` is a major bump. `fix`, `chore`, and similar types are a patch bump.
+Use [Conventional Commits](https://www.conventionalcommits.org/). `feat` is a minor bump. `fix`, `perf`, and `revert` are patch bumps. A `!` or a `BREAKING CHANGE:` footer is a major bump. Other types such as `chore` and `docs` do not bump the version.
 
 If the change should appear in the changelog, run `pnpm changeset:gen` and commit the generated `.changeset/*.md` files with the code. That commit must not use a type prefix. See [DEVELOPMENT.md](./DEVELOPMENT.md).
 

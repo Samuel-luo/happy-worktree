@@ -54,7 +54,7 @@ pnpm changeset:gen
 
 这条命令使用 [`@samuelluo/changeset-conventional-commits-root`](https://www.npmjs.com/package/@samuelluo/changeset-conventional-commits-root)，根据上次发版之后的 Conventional Commits，在 `.changeset/` 写入 markdown。
 
-`feat` 升 minor，带 `!` 或正文中有 `BREAKING CHANGE:` 升 major，`fix`、`chore` 等升 patch。
+`feat` 升 minor，`fix`、`perf`、`revert` 升 patch。带 `!` 或脚注中有 `BREAKING CHANGE:` 升 major。`chore`、`docs` 等其他类型不升版本。
 
 把生成的 `.changeset/*.md` 和代码一起提交。这次提交不要写 `feat:`、`fix:` 这类前缀，否则下次生成会再写出一份。不要在本机执行 `pnpm changeset version`。
 
