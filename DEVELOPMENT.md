@@ -3,6 +3,7 @@ English | [中文](DEVELOPMENT.zh.md)
 - [Overview](#overview)
 - [Local development](#local-development)
 - [Generate a changeset](#generate-a-changeset)
+- [Pull request](#pull-request)
 - [Release](#release)
 - [Summary](#summary)
 
@@ -11,11 +12,12 @@ flowchart TD
   A[Conventional Commits] --> B["pnpm changeset:gen"]
   B --> C[Commit the markdown without a type prefix]
   C --> D[Open a pull request]
-  D --> E[Squash merge to main]
-  E --> F[Actions opens a version PR]
-  F --> G[Merge the version PR]
-  G --> H[Actions builds macOS and Windows]
-  H --> I[Fixed download URLs point to the new installers]
+  D --> E[PR CI check]
+  E --> F[Squash merge to main]
+  F --> G[Actions opens a version PR]
+  G --> H[Merge the version PR]
+  H --> I[Actions builds macOS and Windows]
+  I --> J[Fixed download URLs point to the new installers]
 ```
 
 # Development
@@ -42,6 +44,8 @@ pnpm build:win
 
 Local packaging does not create a GitHub Release. Output goes to `dist`.
 
+`pnpm install` also sets up Husky. On commit, lint-staged formats staged files with Prettier and lints staged JavaScript, TypeScript, and Vue files with ESLint.
+
 ## Generate a changeset
 
 ```bash
@@ -53,6 +57,10 @@ This command uses [`@samuelluo/changeset-conventional-commits-root`](https://www
 `feat` bumps minor. A `!` or `BREAKING CHANGE:` in the body bumps major. `fix`, `chore`, and similar types bump patch.
 
 Commit the generated `.changeset/*.md` with the code. Do not use a `feat:` or `fix:` prefix on this commit, or the next generation will write another file. Do not run `pnpm changeset version` on your machine.
+
+## Pull request
+
+After you open a pull request, [`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) runs format check, lint, typecheck, and build. The required check is `check`.
 
 ## Release
 

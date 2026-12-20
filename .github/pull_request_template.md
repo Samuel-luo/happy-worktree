@@ -12,6 +12,6 @@ Run `pnpm format`, `pnpm lint`, and `pnpm typecheck`. Describe any manual check 
 
 ## Checklist
 
-- [ ] Local checks pass
+- [ ] PR CI passes
 - [ ] Commits use Conventional Commits, or this is the unprefixed changeset commit
 - [ ] `.changeset/*.md` is included when the change should appear in the changelog

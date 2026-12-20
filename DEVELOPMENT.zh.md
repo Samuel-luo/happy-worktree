@@ -3,6 +3,7 @@
 - [总体](#总体)
 - [本地开发](#本地开发)
 - [生成 changeset](#生成-changeset)
+- [Pull request](#pull-request)
 - [发布](#发布)
 - [总结](#总结)
 
@@ -11,11 +12,12 @@ flowchart TD
   A[Conventional Commits 提交] --> B["pnpm changeset:gen"]
   B --> C[用不带类型前缀的说明提交 markdown]
   C --> D[打开 pull request]
-  D --> E[Squash 合并到 main]
-  E --> F[Actions 开版本 PR]
-  F --> G[合并版本 PR]
-  G --> H[Actions 打 macOS 和 Windows 包]
-  H --> I[固定下载地址指向新的安装包]
+  D --> E[PR CI check]
+  E --> F[Squash 合并到 main]
+  F --> G[Actions 开版本 PR]
+  G --> H[合并版本 PR]
+  H --> I[Actions 打 macOS 和 Windows 包]
+  I --> J[固定下载地址指向新的安装包]
 ```
 
 # 开发
@@ -42,6 +44,8 @@ pnpm build:win
 
 本地打包不会创建 GitHub Release。产物在 `dist` 目录。
 
+`pnpm install` 还会装好 Husky。提交时 lint-staged 会用 Prettier 格式化已暂存文件，并用 ESLint 检查已暂存的 JavaScript、TypeScript 和 Vue 文件。
+
 ## 生成 changeset
 
 ```bash
@@ -53,6 +57,10 @@ pnpm changeset:gen
 `feat` 升 minor，带 `!` 或正文中有 `BREAKING CHANGE:` 升 major，`fix`、`chore` 等升 patch。
 
 把生成的 `.changeset/*.md` 和代码一起提交。这次提交不要写 `feat:`、`fix:` 这类前缀，否则下次生成会再写出一份。不要在本机执行 `pnpm changeset version`。
+
+## Pull request
+
+打开 pull request 后，[`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) 会跑格式检查、lint、类型检查和构建。必须通过的检查是 `check`。
 
 ## 发布
 
