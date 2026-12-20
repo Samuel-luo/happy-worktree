@@ -19,7 +19,8 @@
     "build:win": "pnpm run build && electron-builder --win",
     "build:mac": "pnpm run build && electron-builder --mac",
     "build:linux": "pnpm run build && electron-builder --linux",
-    "changeset:gen": "changeset-conventional"
+    "changeset:gen": "changeset-conventional",
+    "ci:version": "changeset version"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",

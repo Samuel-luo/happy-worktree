@@ -4,14 +4,59 @@ on:
   push:
     branches:
       - main
-    paths:
-      - package.json
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
 
 permissions:
   contents: write
 
 jobs:
+  changeset:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      has-changesets: ${{ steps.changesets.outputs.has-changesets }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Create GitHub App Token
+        uses: actions/create-github-app-token@v3.5.0
+        id: app-token
+        with:
+          client-id: ${{ vars.CHANGESET_ROBOT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CHANGESET_ROBOT_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Create Release Pull Request
+        id: changesets
+        uses: changesets/action@v2.2.0
+        with:
+          pr-title: 'chore: version package'
+          commit-message: 'chore: version package'
+          version-script: pnpm ci:version
+          create-github-releases: false
+          push-git-tags: false
+          github-token: ${{ steps.app-token.outputs.token }}
+
   version:
+    needs: changeset
+    if: needs.changeset.outputs.has-changesets != 'true'
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.check.outputs.changed }}
