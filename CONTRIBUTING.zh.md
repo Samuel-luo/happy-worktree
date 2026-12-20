@@ -49,7 +49,7 @@ flowchart TD
 
 ## 提交规范
 
-提交说明使用 [Conventional Commits](https://www.conventionalcommits.org/)。`feat` 升 minor，带 `!` 或正文中有 `BREAKING CHANGE:` 升 major，`fix`、`chore` 等升 patch。
+提交说明使用 [Conventional Commits](https://www.conventionalcommits.org/)。`feat` 升 minor，`fix`、`perf`、`revert` 升 patch。带 `!` 或脚注中有 `BREAKING CHANGE:` 升 major。`chore`、`docs` 等其他类型不升版本。
 
 如果改动需要进入 changelog，运行 `pnpm changeset:gen`，把生成的 `.changeset/*.md` 和代码一起提交。这次提交不要写类型前缀。详见 [DEVELOPMENT.zh.md](./DEVELOPMENT.zh.md)。
 

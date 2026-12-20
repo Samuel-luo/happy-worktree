@@ -54,7 +54,7 @@ pnpm changeset:gen
 
 This command uses [`@samuelluo/changeset-conventional-commits-root`](https://www.npmjs.com/package/@samuelluo/changeset-conventional-commits-root). It reads Conventional Commits since the last release and writes markdown files in `.changeset/`.
 
-`feat` bumps minor. A `!` or `BREAKING CHANGE:` in the body bumps major. `fix`, `chore`, and similar types bump patch.
+`feat` bumps minor. `fix`, `perf`, and `revert` bump patch. A `!` or a `BREAKING CHANGE:` footer bumps major. Other types such as `chore` and `docs` do not bump the version.
 
 Commit the generated `.changeset/*.md` with the code. Do not use a `feat:` or `fix:` prefix on this commit, or the next generation will write another file. Do not run `pnpm changeset version` on your machine.
 
