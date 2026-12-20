@@ -40,3 +40,13 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+  alls-green:
+    if: always()
+    needs: [check]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}

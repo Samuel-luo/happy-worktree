@@ -15,7 +15,7 @@ flowchart TD
   C --> D
   D --> E
   F[Maintainer change] --> E
-  E --> G[PR CI check]
+  E --> G[PR CI alls-green]
   G --> H[Squash merge to main]
 ```
 
@@ -57,6 +57,6 @@ If the change should appear in the changelog, run `pnpm changeset:gen` and commi
 
 Open the pull request against `main`. Fill in the template: what changed, why, how to verify, and the related issue if there is one.
 
-Wait for PR CI. The required check is `check`. Address review comments on the same branch. After merge, the branch is deleted.
+Wait for PR CI. The required check is `alls-green`. Address review comments on the same branch. After merge, the branch is deleted.
 
 This project uses squash merge, optional issues, and pull requests for every change.
