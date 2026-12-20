@@ -3,6 +3,7 @@ English | [中文](DEVELOPMENT.zh.md)
 - [Overview](#overview)
 - [Local development](#local-development)
 - [Generate a changeset](#generate-a-changeset)
+- [Pull request](#pull-request)
 - [Release](#release)
 - [Summary](#summary)
 
@@ -10,16 +11,18 @@ English | [中文](DEVELOPMENT.zh.md)
 flowchart TD
   A[Conventional Commits] --> B["pnpm changeset:gen"]
   B --> C[Commit the markdown without a type prefix]
-  C --> D[Push to main]
-  D --> E[Actions opens a version PR]
-  E --> F[Merge the version PR]
-  F --> G[Actions builds macOS and Windows]
-  G --> H[Fixed download URLs point to the new installers]
+  C --> D[Open a pull request]
+  D --> E[PR CI check]
+  E --> F[Squash merge to main]
+  F --> G[Actions opens a version PR]
+  G --> H[Merge the version PR]
+  H --> I[Actions builds macOS and Windows]
+  I --> J[Fixed download URLs point to the new installers]
 ```
 
 # Development
 
-Commit with [Conventional Commits](https://www.conventionalcommits.org/), generate a changeset, and push it to `main`. GitHub Actions opens a version PR. After that PR is merged, Actions builds the macOS and Windows packages and creates a Release.
+Commit with [Conventional Commits](https://www.conventionalcommits.org/), generate a changeset, and merge the change to `main` through a pull request. GitHub Actions opens a version PR. After that PR is merged, Actions builds the macOS and Windows packages and creates a Release.
 
 User install and usage: [README.md](README.md).
 
@@ -41,6 +44,8 @@ pnpm build:win
 
 Local packaging does not create a GitHub Release. Output goes to `dist`.
 
+`pnpm install` also sets up Husky. On commit, lint-staged formats staged files with Prettier and lints staged JavaScript, TypeScript, and Vue files with ESLint.
+
 ## Generate a changeset
 
 ```bash
@@ -53,9 +58,13 @@ This command uses [`@samuelluo/changeset-conventional-commits-root`](https://www
 
 Commit the generated `.changeset/*.md` with the code. Do not use a `feat:` or `fix:` prefix on this commit, or the next generation will write another file. Do not run `pnpm changeset version` on your machine.
 
+## Pull request
+
+After you open a pull request, [`.github/workflows/pr-ci.yml`](.github/workflows/pr-ci.yml) runs format check, lint, typecheck, and build. The required check is `check`.
+
 ## Release
 
-After a push to `main`, [`.github/workflows/release.yml`](.github/workflows/release.yml) handles the release. [Changesets](https://changesets.dev/) has `commit` set to `false`, so this workflow creates the version commit.
+After a merge to `main`, [`.github/workflows/release.yml`](.github/workflows/release.yml) handles the release. [Changesets](https://changesets.dev/) has `commit` set to `false`, so this workflow creates the version commit.
 
 When `main` still has unconsumed `.changeset/*.md` files, the workflow opens a PR titled `chore: version package`, updates `package.json` and `CHANGELOG.md`, and deletes those markdown files. If new markdown is pushed while the version PR is still open, the same PR recalculates the version from the old and new changesets.
 
@@ -76,4 +85,4 @@ The version PR uses the same GitHub App as the reference Changesets workflow. Th
 
 ## Summary
 
-Develop locally with `pnpm install` and `pnpm dev`. Commit with Conventional Commits, run `pnpm changeset:gen`, and push the markdown to `main`. Merge the version PR that Actions opens. Actions then publishes versioned installers and fixed filenames, so the fixed download URLs always point to the latest release.
+Develop locally with `pnpm install` and `pnpm dev`. Commit with Conventional Commits, run `pnpm changeset:gen`, and merge the markdown to `main` through a pull request. Merge the version PR that Actions opens. Actions then publishes versioned installers and fixed filenames, so the fixed download URLs always point to the latest release.

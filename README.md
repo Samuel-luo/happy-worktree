@@ -4,6 +4,7 @@ English | [中文](README.zh.md)
 - [First launch](#first-launch)
 - [Usage](#usage)
 - [Development](#development)
+- [Contributing](#contributing)
 - [Summary](#summary)
 
 ```mermaid
@@ -65,6 +66,10 @@ In 「设置」, set the default IDE and terminal, and choose whether worktrees 
 ## Development
 
 See [DEVELOPMENT.md](DEVELOPMENT.md).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas go to Discussions. Bugs and feature requests go to Issues. Code changes go to pull requests. An issue is optional.
 
 ## Summary
 
