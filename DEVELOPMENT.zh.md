@@ -10,16 +10,17 @@
 flowchart TD
   A[Conventional Commits 提交] --> B["pnpm changeset:gen"]
   B --> C[用不带类型前缀的说明提交 markdown]
-  C --> D[推送到 main]
-  D --> E[Actions 开版本 PR]
-  E --> F[合并版本 PR]
-  F --> G[Actions 打 macOS 和 Windows 包]
-  G --> H[固定下载地址指向新的安装包]
+  C --> D[打开 pull request]
+  D --> E[Squash 合并到 main]
+  E --> F[Actions 开版本 PR]
+  F --> G[合并版本 PR]
+  G --> H[Actions 打 macOS 和 Windows 包]
+  H --> I[固定下载地址指向新的安装包]
 ```
 
 # 开发
 
-用 [Conventional Commits](https://www.conventionalcommits.org/) 提交，生成 changeset 后推到 `main`。GitHub Actions 会开一个版本 PR。合并该 PR 后，Actions 打 macOS 和 Windows 包并创建 Release。
+用 [Conventional Commits](https://www.conventionalcommits.org/) 提交，生成 changeset 后通过 pull request 合并到 `main`。GitHub Actions 会开一个版本 PR。合并该 PR 后，Actions 打 macOS 和 Windows 包并创建 Release。
 
 安装和使用见 [README.zh.md](README.zh.md)。
 
@@ -55,7 +56,7 @@ pnpm changeset:gen
 
 ## 发布
 
-推到 `main` 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 负责发版。[Changesets](https://changesets.dev/) 的 `commit` 为 `false`，版本提交由这个工作流完成。
+合并到 `main` 后，[`.github/workflows/release.yml`](.github/workflows/release.yml) 负责发版。[Changesets](https://changesets.dev/) 的 `commit` 为 `false`，版本提交由这个工作流完成。
 
 `main` 上还有未消费的 `.changeset/*.md` 时，工作流开一个标题为 `chore: version package` 的 PR，更新 `package.json` 和 `CHANGELOG.md`，并删掉这些 markdown。版本 PR 未合并时再推新的 markdown，同一个 PR 会把新旧 changeset 合在一起重算版本。
 
@@ -76,4 +77,4 @@ pnpm changeset:gen
 
 ## 总结
 
-本地用 `pnpm install` 和 `pnpm dev` 开发。用 Conventional Commits 提交，执行 `pnpm changeset:gen`，把 markdown 推到 `main`。合并 Actions 打开的版本 PR 后，Actions 发布带版本号和固定文件名的安装包，固定链接始终指向最新正式版。
+本地用 `pnpm install` 和 `pnpm dev` 开发。用 Conventional Commits 提交，执行 `pnpm changeset:gen`，通过 pull request 把 markdown 合并到 `main`。合并 Actions 打开的版本 PR 后，Actions 发布带版本号和固定文件名的安装包，固定链接始终指向最新正式版。

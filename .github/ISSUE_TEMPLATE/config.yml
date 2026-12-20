@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/Samuel-luo/happy-worktree/discussions
+    about: Ask a question or discuss an idea that is not yet a bug or feature request.
+  - name: Security report
+    url: https://github.com/Samuel-luo/happy-worktree/security/advisories/new
+    about: Report a vulnerability privately.
