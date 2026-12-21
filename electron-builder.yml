@@ -30,13 +30,13 @@ mac:
     - from: node_modules/electron-sparkle-updater/native/vendor/Sparkle.framework
       to: Frameworks/Sparkle.framework
   extendInfo:
-    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
-    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
-    - SUFeedURL: https://github.com/Samuel-luo/happy-worktree/releases/latest/download/appcast.xml
-    - SUPublicEDKey: YOjOe968eCPtO1NCzZ3D9K0Myru3oFp3CA33qMv7MFk=
-    - SUEnableAutomaticChecks: true
-    - SUEnableInstallerLauncherService: false
-    - SUScheduledCheckInterval: 3600
+    NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
+    NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    SUFeedURL: https://github.com/Samuel-luo/happy-worktree/releases/latest/download/appcast.xml
+    SUPublicEDKey: YOjOe968eCPtO1NCzZ3D9K0Myru3oFp3CA33qMv7MFk=
+    SUEnableAutomaticChecks: true
+    SUEnableInstallerLauncherService: false
+    SUScheduledCheckInterval: 3600
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
