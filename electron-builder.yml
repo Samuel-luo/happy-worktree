@@ -9,8 +9,12 @@ files:
   - '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  - '!**/node_modules/electron-sparkle-updater/native/vendor/**'
+  - '!**/node_modules/electron-sparkle-updater/native/sparkle-chain.tar.xz'
 asarUnpack:
   - resources/**
+  - '**/node_modules/electron-sparkle-updater/native/build/Release/*.node'
+afterPack: scripts/afterPack.cjs
 win:
   executableName: happy-worktree
 nsis:
@@ -20,13 +24,23 @@ nsis:
   createDesktopShortcut: always
 mac:
   identity: '-'
+  artifactName: ${name}-${version}-${arch}-mac.${ext}
   entitlementsInherit: build/entitlements.mac.plist
+  extraFiles:
+    - from: node_modules/electron-sparkle-updater/native/vendor/Sparkle.framework
+      to: Frameworks/Sparkle.framework
   extendInfo:
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+    - SUFeedURL: https://github.com/Samuel-luo/happy-worktree/releases/latest/download/appcast.xml
+    - SUPublicEDKey: YOjOe968eCPtO1NCzZ3D9K0Myru3oFp3CA33qMv7MFk=
+    - SUEnableAutomaticChecks: true
+    - SUEnableInstallerLauncherService: false
+    - SUScheduledCheckInterval: 3600
   notarize: false
 dmg:
   artifactName: ${name}-${version}.${ext}
+  writeUpdateInfo: false
 linux:
   target:
     - AppImage
@@ -37,3 +51,7 @@ linux:
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+publish:
+  provider: github
+  owner: Samuel-luo
+  repo: happy-worktree

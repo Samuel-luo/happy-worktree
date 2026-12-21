@@ -74,8 +74,9 @@ After that PR is merged, `package.json` `version` differs from the previous `mai
 - `happy-worktree.dmg`
 - `happy-worktree-${version}-setup.exe`
 - `happy-worktree-setup.exe`
+- zip, blockmap, `latest-mac.yml`, and `latest.yml` for [electron-updater](https://www.electron.build/docs/features/auto-update/)
 
-The macOS package is ad-hoc signed and not notarized.
+The macOS package is ad-hoc signed and not notarized. Auto-update can detect a new version. macOS installation of an update requires a signed build.
 
 The version PR uses the same GitHub App as the reference Changesets workflow. The repository needs:
 

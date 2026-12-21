@@ -74,8 +74,9 @@ pnpm changeset:gen
 - `happy-worktree.dmg`
 - `happy-worktree-${version}-setup.exe`
 - `happy-worktree-setup.exe`
+- 供 [electron-updater](https://www.electron.build/docs/features/auto-update/) 使用的 zip、blockmap、`latest-mac.yml` 和 `latest.yml`
 
-当前 macOS 包是 ad-hoc 签名，没有公证。
+当前 macOS 包是 ad-hoc 签名，没有公证。自动更新可以检查到新版本，macOS 安装更新需要已签名的包。
 
 版本 PR 使用和参考 Changesets 流程相同的 GitHub App。仓库需要配置：
 
