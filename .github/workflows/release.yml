@@ -119,11 +119,50 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      - name: Prepare Sparkle archive directory
+        id: app-version
+        run: |
+          shopt -s nullglob
+          zips=(dist/*-arm64-mac.zip)
+          if [[ ${#zips[@]} -ne 1 ]]; then
+            echo "expected exactly one macOS arm64 zip" >&2
+            exit 1
+          fi
+          mkdir -p dist/sparkle
+          cp "${zips[0]}" dist/sparkle/
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Generate Sparkle appcast
+        uses: Innei/electron-sparkle-updater/action@v0.5.3
+        with:
+          tag: v${{ steps.app-version.outputs.version }}
+          archive-dir: dist/sparkle
+          ed-private-key: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          github-token: ${{ github.token }}
+
+      - name: Collect Sparkle release files
+        run: |
+          cp dist/sparkle/appcast.xml dist/appcast.xml
+          shopt -s nullglob
+          deltas=(dist/sparkle/*.delta)
+          if [[ ${#deltas[@]} -gt 0 ]]; then
+            cp "${deltas[@]}" dist/
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: mac
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*-arm64-mac.zip
+            dist/appcast.xml
           if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-deltas
+          path: dist/*.delta
+          if-no-files-found: ignore
 
   build-win:
     needs: version
@@ -150,7 +189,10 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: win
-          path: dist/*-setup.exe
+          path: |
+            dist/*-setup.exe
+            dist/*-setup.exe.blockmap
+            dist/latest.yml
           if-no-files-found: error
 
   publish:
@@ -177,12 +219,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="v${VERSION}"
+          shopt -s nullglob
           assets=(
             "dist/happy-worktree-${VERSION}.dmg"
             dist/happy-worktree.dmg
+            dist/*.zip
+            dist/appcast.xml
+            dist/*.delta
             "dist/happy-worktree-${VERSION}-setup.exe"
             dist/happy-worktree-setup.exe
+            dist/*-setup.exe.blockmap
+            dist/latest.yml
           )
+          if [[ ! -f dist/appcast.xml ]] || ! compgen -G "dist/*.zip" >/dev/null; then
+            echo "macOS update files are missing" >&2
+            exit 1
+          fi
+          if [[ ! -f dist/latest.yml ]] || ! compgen -G "dist/*-setup.exe.blockmap" >/dev/null; then
+            echo "Windows update files are missing" >&2
+            exit 1
+          fi
           if gh release view "$tag" >/dev/null 2>&1; then
             echo "Release ${tag} already exists" >&2
             exit 1

@@ -3,6 +3,7 @@ English | [中文](README.zh.md)
 - [Install](#install)
 - [First launch](#first-launch)
 - [Usage](#usage)
+- [Updates](#updates)
 - [Development](#development)
 - [Contributing](#contributing)
 - [Summary](#summary)
@@ -57,6 +58,10 @@ A single repo is created directly in the target folder. Multiple repos go into o
 
 In 「设置」, set the default IDE and terminal, and choose whether worktrees sit next to the repo or under one parent folder.
 
+## Updates
+
+An installed release checks GitHub Releases for a newer version on launch. After the download finishes, the app notifies you and installs the update when you quit.
+
 ## Development
 
 See [DEVELOPMENT.md](DEVELOPMENT.md).
@@ -67,4 +72,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). Questions and ideas go to Discussions. B
 
 ## Summary
 
-Download the installer from the fixed link, finish first launch, and open the app. Add base repos, create a worktree, then open that folder in an IDE or terminal.
+Download the installer from the fixed link, finish first launch, and open the app. Add base repos, create a worktree, then open that folder in an IDE or terminal. Installed releases check GitHub Releases for updates on launch.
