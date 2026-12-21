@@ -1,6 +1,6 @@
 {
   "name": "happy-worktree",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Create git worktree workspaces and open them in an IDE or terminal",
   "main": "./out/main/index.js",
   "author": "Samuel Luo",
