@@ -14,6 +14,7 @@ import type {
   WorktreeMemberRecord,
   WorktreeView
 } from '../shared/types.ts'
+import type { UpdateState } from '../shared/update.ts'
 
 export type HappyWorktreeApi = {
   listRepos: () => Promise<RepoView[]>
@@ -56,6 +57,10 @@ export type HappyWorktreeApi = {
   saveSettings: (settings: Settings) => Promise<Settings>
   pickDirectory: () => Promise<string | null>
   pickApplication: () => Promise<CustomApp | null>
+  getUpdateState: () => Promise<UpdateState>
+  confirmUpdate: () => Promise<void>
+  cancelUpdate: () => Promise<void>
+  onUpdateState: (callback: (state: UpdateState) => void) => () => void
 }
 
 declare global {

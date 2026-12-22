@@ -1,70 +1,10 @@
-import { app, shell, BrowserWindow, nativeTheme, Notification } from 'electron'
-import { execFileSync } from 'child_process'
+import { app, shell, BrowserWindow, nativeTheme } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import electronUpdater from 'electron-updater'
-import { loadSparkleBridgeForApp } from 'electron-sparkle-updater'
 import icon from '../../resources/icon.png?asset'
 import { registerIpc } from './ipc.ts'
-
-const { autoUpdater } = electronUpdater
-autoUpdater.on('error', (error) => {
-  console.error(error)
-})
-
-async function startSparkleUpdates(): Promise<void> {
-  const bridge = await loadSparkleBridgeForApp((message) => {
-    console.error(message)
-  })
-  if (!bridge) {
-    return
-  }
-
-  const plistPath = join(process.resourcesPath, '..', 'Info.plist')
-  const appcastUrl = execFileSync(
-    'plutil',
-    ['-extract', 'SUFeedURL', 'raw', '-o', '-', plistPath],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
-  const publicEdKey = execFileSync(
-    'plutil',
-    ['-extract', 'SUPublicEDKey', 'raw', '-o', '-', plistPath],
-    {
-      encoding: 'utf8'
-    }
-  ).trim()
-
-  if (!appcastUrl || !publicEdKey || publicEdKey === 'SPARKLE_ED_PUBLIC_KEY_PLACEHOLDER') {
-    console.error('Sparkle update feed is not configured')
-    return
-  }
-
-  bridge.setEventHandler((event) => {
-    if (event.type === 'error') {
-      console.error(event.message ?? event)
-      return
-    }
-    if (event.type === 'update-downloaded') {
-      bridge.installUpdateOnQuit()
-      if (Notification.isSupported()) {
-        new Notification({
-          title: app.getName(),
-          body: 'A new version is ready. It will be installed when you quit.'
-        }).show()
-      }
-    }
-  })
-
-  if (!bridge.init({ appcastUrl, publicEdKey })) {
-    console.error('Sparkle failed to initialize')
-    return
-  }
-
-  bridge.setAutomaticChecks(true)
-  bridge.checkForUpdates()
-}
+import { setupAppMenu } from './menu.ts'
+import { registerUpdateIpc, setUpdateMainWindow, startUpdater } from './update.ts'
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -73,7 +13,7 @@ function createWindow(): void {
     minWidth: 880,
     minHeight: 560,
     show: false,
-    autoHideMenuBar: true,
+    autoHideMenuBar: process.platform !== 'win32',
     backgroundColor: '#1b1d1f',
     title: 'Happy Worktree',
     icon,
@@ -82,6 +22,8 @@ function createWindow(): void {
       sandbox: false
     }
   })
+
+  setUpdateMainWindow(mainWindow)
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -111,15 +53,10 @@ app.whenReady().then(() => {
   })
 
   registerIpc()
+  registerUpdateIpc()
+  setupAppMenu()
   createWindow()
-
-  if (!is.dev) {
-    if (process.platform === 'darwin') {
-      void startSparkleUpdates()
-    } else {
-      void autoUpdater.checkForUpdatesAndNotify()
-    }
-  }
+  void startUpdater()
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
