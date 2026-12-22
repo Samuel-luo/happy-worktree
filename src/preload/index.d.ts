@@ -1,5 +1,6 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
 import type {
+  AddWorktreeMembersPayload,
   CloneRepoPayload,
   RepoBranches,
   CreateWorktreePayload,
@@ -30,6 +31,7 @@ export type HappyWorktreeApi = {
   suggestPath: (name: string, repoPath?: string) => Promise<string>
   inspectWorktree: (targetPath: string) => Promise<WorktreeMemberRecord[]>
   createWorktree: (payload: CreateWorktreePayload) => Promise<WorktreeView>
+  addWorktreeMembers: (payload: AddWorktreeMembersPayload) => Promise<WorktreeView>
   renameWorktree: (worktreePath: string, name: string) => Promise<WorktreeView>
   isDirty: (worktreePath: string) => Promise<boolean>
   listWorktreeIssues: (worktreePath: string) => Promise<WorktreeIssue[]>

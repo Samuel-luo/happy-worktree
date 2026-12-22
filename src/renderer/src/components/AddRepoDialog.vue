@@ -184,7 +184,7 @@ watch(
         <n-input :value="form.name" @update:value="onNameInput" />
       </n-form-item>
       <n-form-item label="分组">
-        <n-select v-model:value="form.groupId" :options="groupOptions" />
+        <n-select v-model:value="form.groupId" :options="groupOptions" :to="true" />
       </n-form-item>
     </n-form>
 

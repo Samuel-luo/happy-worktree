@@ -30,6 +30,13 @@ const themeOverrides: GlobalThemeOverrides = {
     textColorPressedError: '#fff',
     textColorFocusError: '#fff',
     textColorDisabledError: '#fff'
+  },
+  Select: {
+    peers: {
+      InternalSelectMenu: {
+        height: 'min(280px, calc(100vh - 16px))'
+      }
+    }
   }
 }
 

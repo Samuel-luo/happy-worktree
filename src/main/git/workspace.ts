@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, rmdirSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import type {
+  AddWorktreeMembersPayload,
   CreateWorktreePayload,
   Settings,
   WorktreeMemberRecord,
@@ -14,6 +15,7 @@ import {
   deleteLocalBranch,
   isWorktreeDirty,
   listWorktrees,
+  moveWorktree,
   removeWorktree,
   samePath,
   slugBranch
@@ -58,7 +60,8 @@ async function toView(record: WorktreeRecord): Promise<WorktreeView> {
     name: record.name,
     createdAt: record.createdAt,
     missing: !existsSync(record.path),
-    members
+    members,
+    sharedConfig: record.sharedConfig
   }
 }
 
@@ -227,10 +230,170 @@ export async function createWorkspaceWorktree(
     path: targetPath,
     name,
     createdAt: Date.now(),
-    members: created
+    members: created,
+    sharedConfig: payload.sharedConfig
   }
   setWorktrees([...getWorktrees(), record])
   return toView(record)
+}
+
+function unusedSiblingPath(targetPath: string, suffix: string): string {
+  const parent = dirname(targetPath)
+  const base = basename(targetPath)
+  let candidate = join(parent, `${base}.${suffix}`)
+  let index = 2
+  while (existsSync(candidate)) {
+    candidate = join(parent, `${base}.${suffix}-${index}`)
+    index += 1
+  }
+  return candidate
+}
+
+async function convertRootCheckout(
+  record: WorktreeRecord,
+  member: WorktreeMemberRecord
+): Promise<WorktreeMemberRecord> {
+  if (!existsSync(member.checkoutPath)) {
+    throw new Error('当前 worktree 目录缺失，无法添加仓库')
+  }
+
+  const worktrees = await listWorktrees(member.repoPath, { includeStatus: false })
+  const current = worktrees.find((item) => samePath(item.path, member.checkoutPath))
+  if (!current) {
+    throw new Error('找不到当前仓库的 Git worktree')
+  }
+  if (current.isMain) {
+    throw new Error('主工作区不能改成多仓库目录')
+  }
+
+  const usedNames = new Set(
+    record.members
+      .filter((item) => !samePath(item.checkoutPath, record.path))
+      .map((item) => basename(item.checkoutPath).toLowerCase())
+  )
+  const nextCheckout = join(record.path, memberFolderName(member.repoPath, usedNames))
+  const stagingPath = unusedSiblingPath(record.path, 'moving')
+
+  await moveWorktree(member.repoPath, member.checkoutPath, stagingPath)
+  try {
+    mkdirSync(record.path, { recursive: true })
+    await moveWorktree(member.repoPath, stagingPath, nextCheckout)
+  } catch (error) {
+    try {
+      if (existsSync(record.path) && readdirSync(record.path).length === 0) {
+        rmdirSync(record.path)
+      }
+      if (existsSync(stagingPath) && !existsSync(record.path)) {
+        await moveWorktree(member.repoPath, stagingPath, record.path)
+      }
+    } catch {
+      // Keep the original conversion error.
+    }
+    throw error
+  }
+
+  return {
+    ...member,
+    checkoutPath: nextCheckout
+  }
+}
+
+async function restoreRootCheckout(rootPath: string, member: WorktreeMemberRecord): Promise<void> {
+  const stagingPath = unusedSiblingPath(rootPath, 'moving')
+  await moveWorktree(member.repoPath, member.checkoutPath, stagingPath)
+  if (existsSync(rootPath)) {
+    if (readdirSync(rootPath).length > 0) {
+      throw new Error('无法恢复原来的 worktree 目录结构')
+    }
+    rmdirSync(rootPath)
+  }
+  await moveWorktree(member.repoPath, stagingPath, rootPath)
+}
+
+export async function addWorkspaceMembers(
+  payload: AddWorktreeMembersPayload
+): Promise<WorktreeView> {
+  const records = getWorktrees()
+  const record = records.find((item) => samePath(item.path, payload.worktreePath))
+  if (!record) {
+    throw new Error('找不到这个 worktree')
+  }
+  if (!existsSync(record.path)) {
+    throw new Error('这个 worktree 目录不存在')
+  }
+  if (payload.members.length === 0) {
+    throw new Error('请至少选择一个基础仓库')
+  }
+
+  const incoming: string[] = []
+  for (const member of payload.members) {
+    const repoPath = resolve(member.repoPath)
+    if (record.members.some((item) => samePath(item.repoPath, repoPath))) {
+      throw new Error('这个仓库已经在当前 worktree 中')
+    }
+    if (incoming.some((item) => samePath(item, repoPath))) {
+      throw new Error('不能重复添加同一个仓库')
+    }
+    incoming.push(repoPath)
+  }
+
+  let members = [...record.members]
+  let converted: { original: WorktreeMemberRecord; next: WorktreeMemberRecord } | null = null
+  const created: WorktreeMemberRecord[] = []
+
+  try {
+    const rootMember = members.find((item) => samePath(item.checkoutPath, record.path))
+    if (rootMember) {
+      const next = await convertRootCheckout(record, rootMember)
+      converted = { original: rootMember, next }
+      members = members.map((item) =>
+        samePath(item.checkoutPath, rootMember.checkoutPath) ? next : item
+      )
+    }
+
+    const usedNames = new Set(members.map((item) => basename(item.checkoutPath).toLowerCase()))
+    for (const member of payload.members) {
+      const checkoutPath = join(record.path, memberFolderName(member.repoPath, usedNames))
+      const gitWorktree = await createWorktree({
+        repoPath: member.repoPath,
+        source: member.source,
+        branch: member.branch,
+        remoteBranch: member.remoteBranch,
+        startPoint: member.startPoint,
+        targetPath: checkoutPath
+      })
+      created.push({
+        repoPath: member.repoPath,
+        checkoutPath,
+        branch: gitWorktree.branch ?? member.branch
+      })
+    }
+  } catch (error) {
+    for (const member of created) {
+      try {
+        await removeWorktree(member.repoPath, member.checkoutPath, true)
+      } catch {
+        // Keep rolling back the rest.
+      }
+    }
+    if (converted) {
+      try {
+        await restoreRootCheckout(record.path, converted.next)
+      } catch {
+        setWorktrees(
+          records.map((item) => (samePath(item.path, record.path) ? { ...record, members } : item))
+        )
+      }
+    }
+    throw error
+  }
+
+  const nextRecord: WorktreeRecord = {
+    ...record,
+    members: [...members, ...created]
+  }
+  setWorktrees(records.map((item) => (samePath(item.path, record.path) ? nextRecord : item)))
+  return toView(nextRecord)
 }
 
 export async function renameWorkspaceWorktree(

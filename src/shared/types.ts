@@ -46,11 +46,19 @@ export type WorktreeMemberRecord = {
   branch: string
 }
 
+export type WorktreeSharedConfig = {
+  source: WorktreeSource
+  branch: string
+  remoteBranch?: string
+  startPoint?: string
+}
+
 export type WorktreeRecord = {
   path: string
   name: string
   createdAt: number
   members: WorktreeMemberRecord[]
+  sharedConfig?: WorktreeSharedConfig
 }
 
 export type WorktreeMemberView = WorktreeMemberRecord & {
@@ -72,6 +80,7 @@ export type WorktreeView = {
   createdAt: number
   missing: boolean
   members: WorktreeMemberView[]
+  sharedConfig?: WorktreeSharedConfig
 }
 
 export type BranchInfo = {
@@ -138,6 +147,12 @@ export type CreateWorktreePayload = {
   targetPath: string
   members: CreateWorktreeMemberPayload[]
   existing?: boolean
+  sharedConfig?: WorktreeSharedConfig
+}
+
+export type AddWorktreeMembersPayload = {
+  worktreePath: string
+  members: CreateWorktreeMemberPayload[]
 }
 
 export type CloneRepoPayload = {
