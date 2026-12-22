@@ -16,7 +16,7 @@ flowchart TD
   D --> E
   F[Maintainer change] --> E
   E --> G[PR CI alls-green]
-  G --> H[Squash merge to main]
+  G --> H[Merge commit to main]
 ```
 
 This repository accepts contributions and feedback. Code changes go through a pull request. An issue is optional.
@@ -51,12 +51,12 @@ External contributors fork the repository, then create a branch from the latest 
 
 Use [Conventional Commits](https://www.conventionalcommits.org/). `feat` is a minor bump. `fix`, `perf`, and `revert` are patch bumps. A `!` or a `BREAKING CHANGE:` footer is a major bump. Other types such as `chore` and `docs` do not bump the version.
 
-If the change should appear in the changelog, run `pnpm changeset:gen` and commit the generated `.changeset/*.md` files with the code. That commit must not use a type prefix. See [DEVELOPMENT.md](./DEVELOPMENT.md).
+Local development does not generate a changeset. After `main` updates, GitHub Actions opens a changeset PR from the last release tag. See [DEVELOPMENT.md](./DEVELOPMENT.md).
 
 ## Open a pull request
 
 Open the pull request against `main`. Fill in the template: what changed, why, how to verify, and the related issue if there is one.
 
-Wait for PR CI. The required check is `alls-green`. Address review comments on the same branch. After merge, the branch is deleted.
+Wait for PR CI. The required check is `alls-green`. Every PR needs approval from `@Samuel-luo`. Address review comments on the same branch. After merge, the branch is deleted.
 
-This project uses squash merge, optional issues, and pull requests for every change.
+This project uses merge commits, optional issues, and pull requests for every change.
