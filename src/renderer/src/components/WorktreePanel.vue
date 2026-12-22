@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { CreateOutline } from '@vicons/ionicons5'
+import AddWorktreeMembersDialog from './AddWorktreeMembersDialog.vue'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog.vue'
 import { confirmDialog, message } from '../feedback.ts'
 import { useSettingsStore } from '../stores/settings.ts'
@@ -23,6 +24,7 @@ const deleting = ref(false)
 const deleteForce = ref(false)
 const deleteFinished = ref(false)
 const deleteTarget = ref<WorktreeView | null>(null)
+const addingMembers = ref(false)
 const canSaveRename = computed(() => Boolean(renameValue.value.trim()))
 const deletingSelected = computed(
   () =>
@@ -220,10 +222,16 @@ function onDeleteCompleted(): void {
   }
 }
 
+async function onMembersAdded(): Promise<void> {
+  addingMembers.value = false
+  await workspace.loadWorktrees()
+}
+
 watch(
   () => workspace.selectedPath,
   () => {
     renaming.value = false
+    addingMembers.value = false
   }
 )
 
@@ -302,6 +310,7 @@ watch(deletingSelected, (locked) => {
           <n-select
             :value="workspace.selectedRepo.groupId ?? ''"
             :options="groupOptions"
+            :to="true"
             @update:value="(groupId: string) => changeRepoGroup(groupId)"
           />
         </div>
@@ -319,6 +328,7 @@ watch(deletingSelected, (locked) => {
           <n-dropdown
             v-if="otherIdeOptions.length"
             trigger="click"
+            :to="true"
             :options="otherIdeOptions"
             @select="(appId: string) => openIde(workspace.selectedRepo!.path, appId)"
           >
@@ -335,6 +345,7 @@ watch(deletingSelected, (locked) => {
           <n-dropdown
             v-if="otherTerminalOptions.length"
             trigger="click"
+            :to="true"
             :options="otherTerminalOptions"
             @select="(appId: string) => openTerminal(workspace.selectedRepo!.path, appId)"
           >
@@ -374,6 +385,7 @@ watch(deletingSelected, (locked) => {
           <n-dropdown
             v-if="otherIdeOptions.length"
             trigger="click"
+            :to="true"
             :disabled="worktreeLocked"
             :options="otherIdeOptions"
             @select="(appId: string) => openIde(workspace.selectedWorktree!.path, appId)"
@@ -391,6 +403,7 @@ watch(deletingSelected, (locked) => {
           <n-dropdown
             v-if="otherTerminalOptions.length"
             trigger="click"
+            :to="true"
             :disabled="worktreeLocked"
             :options="otherTerminalOptions"
             @select="(appId: string) => openTerminal(workspace.selectedWorktree!.path, appId)"
@@ -401,6 +414,7 @@ watch(deletingSelected, (locked) => {
         <n-button :disabled="worktreeLocked" @click="reveal(workspace.selectedWorktree.path)">
           显示目录
         </n-button>
+        <n-button :disabled="worktreeLocked" @click="addingMembers = true">添加仓库</n-button>
         <n-tooltip :disabled="deletingSelected" trigger="hover">
           <template #trigger>
             <n-button
@@ -441,6 +455,13 @@ watch(deletingSelected, (locked) => {
         </article>
       </div>
     </section>
+
+    <AddWorktreeMembersDialog
+      v-if="workspace.selectedWorktree"
+      v-model="addingMembers"
+      :worktree="workspace.selectedWorktree"
+      @added="onMembersAdded"
+    />
 
     <DeleteWorktreeDialog
       v-if="deleteTarget"

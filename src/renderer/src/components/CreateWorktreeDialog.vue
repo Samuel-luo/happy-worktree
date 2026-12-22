@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, h, nextTick, reactive, ref, watch } from 'vue'
 import type { SelectGroupOption, SelectOption } from 'naive-ui'
-import type { BranchInfo, WorktreeMemberRecord, WorktreeSource } from '../../../shared/types.ts'
+import type {
+  BranchInfo,
+  WorktreeMemberRecord,
+  WorktreeSharedConfig,
+  WorktreeSource
+} from '../../../shared/types.ts'
 import { confirmDialog, message } from '../feedback.ts'
 import { useWorkspaceStore } from '../stores/workspace.ts'
 
@@ -144,6 +149,28 @@ const canSubmit = computed(() => {
   }
   return configConfirmed.value && canConfirmConfig.value
 })
+
+function buildSharedConfig(): WorktreeSharedConfig {
+  if (members.value.length === 1) {
+    const member = members.value[0]
+    return {
+      source: member.source,
+      branch: member.branch,
+      remoteBranch: member.remoteBranch,
+      startPoint:
+        member.source === 'new' && member.startPoint === member.defaultBranch
+          ? 'DEFAULT'
+          : member.startPoint
+    }
+  }
+
+  return {
+    source: shared.source,
+    branch: shared.branch,
+    remoteBranch: shared.remoteBranch,
+    startPoint: shared.startPoint
+  }
+}
 
 function memberSummary(member: MemberForm): string {
   if (member.source === 'local') {
@@ -543,7 +570,8 @@ async function submit(): Promise<void> {
             remoteBranch: member.remoteBranch,
             startPoint: member.startPoint
           })),
-      existing: importing.value
+      existing: importing.value,
+      sharedConfig: importing.value ? undefined : buildSharedConfig()
     })
     message.success(importing.value ? 'worktree 已添加' : 'worktree 已创建')
     emit('created', created.path)
@@ -697,6 +725,7 @@ watch(
             filterable
             placeholder="选择基础仓库"
             :options="repoOptions"
+            :to="true"
           />
         </n-form-item>
 
@@ -768,6 +797,7 @@ watch(
             filterable
             placeholder="选择本地分支"
             :options="sharedLocalBranchOptions()"
+            :to="true"
           />
         </n-form-item>
         <n-form-item v-if="shared.source === 'remote'" label="远程分支">
@@ -776,6 +806,7 @@ watch(
             filterable
             placeholder="选择远程分支"
             :options="sharedRemoteBranchOptions()"
+            :to="true"
             @update:value="onRemoteChange"
           />
         </n-form-item>
@@ -787,6 +818,7 @@ watch(
             v-model:value="shared.startPoint"
             filterable
             :options="sharedStartPointOptions()"
+            :to="true"
           />
         </n-form-item>
       </section>
@@ -811,6 +843,7 @@ watch(
             filterable
             placeholder="选择本地分支"
             :options="localBranchOptions(member)"
+            :to="true"
             @update:value="() => markCustomized(member.repoPath)"
           />
         </n-form-item>
@@ -820,6 +853,7 @@ watch(
             filterable
             placeholder="选择远程分支"
             :options="remoteBranchOptions(member)"
+            :to="true"
             @update:value="(value: string) => onMemberRemoteChange(member, value)"
           />
         </n-form-item>
@@ -835,6 +869,7 @@ watch(
             v-model:value="member.startPoint"
             filterable
             :options="startPointOptions(member)"
+            :to="true"
             @update:value="() => markCustomized(member.repoPath)"
           />
         </n-form-item>

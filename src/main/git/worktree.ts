@@ -225,6 +225,19 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
   return created
 }
 
+export async function moveWorktree(
+  repoPath: string,
+  fromPath: string,
+  toPath: string
+): Promise<void> {
+  const targetPath = resolve(toPath)
+  if (existsSync(targetPath)) {
+    throw new Error('目标目录已存在')
+  }
+  mkdirSync(dirname(targetPath), { recursive: true })
+  await runGit(repoPath, ['worktree', 'move', fromPath, targetPath])
+}
+
 export async function isWorktreeDirty(worktreePath: string): Promise<boolean> {
   if (!existsSync(worktreePath)) {
     return false

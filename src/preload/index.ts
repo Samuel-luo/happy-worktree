@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import type { CloneRepoPayload, CreateWorktreePayload, Settings } from '../shared/types.ts'
+import type {
+  AddWorktreeMembersPayload,
+  CloneRepoPayload,
+  CreateWorktreePayload,
+  Settings
+} from '../shared/types.ts'
 
 const api = {
   listRepos: () => ipcRenderer.invoke('repos:list'),
@@ -22,6 +27,8 @@ const api = {
   inspectWorktree: (targetPath: string) => ipcRenderer.invoke('worktrees:inspect', targetPath),
   createWorktree: (payload: CreateWorktreePayload) =>
     ipcRenderer.invoke('worktrees:create', payload),
+  addWorktreeMembers: (payload: AddWorktreeMembersPayload) =>
+    ipcRenderer.invoke('worktrees:addMembers', payload),
   renameWorktree: (worktreePath: string, name: string) =>
     ipcRenderer.invoke('worktrees:rename', worktreePath, name),
   isDirty: (worktreePath: string) => ipcRenderer.invoke('worktrees:dirty', worktreePath),

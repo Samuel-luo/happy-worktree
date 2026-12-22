@@ -1,6 +1,7 @@
 import { basename, extname } from 'path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type {
+  AddWorktreeMembersPayload,
   CloneRepoPayload,
   CreateWorktreePayload,
   RepoRecord,
@@ -9,6 +10,7 @@ import type {
 import { cloneRepo, readRepoView, resolveRepoRoot } from './git/repo.ts'
 import { listBranches, readDefaultBranch } from './git/worktree.ts'
 import {
+  addWorkspaceMembers,
   createWorkspaceWorktree,
   inspectExistingWorktree,
   isWorkspaceDirty,
@@ -206,6 +208,10 @@ export function registerIpc(): void {
 
   ipcMain.handle('worktrees:create', async (_event, payload: CreateWorktreePayload) => {
     return createWorkspaceWorktree(payload)
+  })
+
+  ipcMain.handle('worktrees:addMembers', async (_event, payload: AddWorktreeMembersPayload) => {
+    return addWorkspaceMembers(payload)
   })
 
   ipcMain.handle('worktrees:rename', async (_event, worktreePath: string, name: string) => {

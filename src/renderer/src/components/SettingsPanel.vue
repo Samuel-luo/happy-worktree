@@ -165,7 +165,7 @@ watch([ideOptions, terminalOptions], () => {
     <n-form label-placement="top" class="form">
       <n-form-item label="默认 IDE">
         <div class="root-row">
-          <n-select v-model:value="form.defaultIde" :options="ideSelectOptions" />
+          <n-select v-model:value="form.defaultIde" :options="ideSelectOptions" :to="true" />
           <n-button @click="addApp('ide')">添加</n-button>
           <n-button v-if="selectedIdeCustom" @click="removeApp('ide')">移除</n-button>
         </div>
@@ -173,7 +173,11 @@ watch([ideOptions, terminalOptions], () => {
 
       <n-form-item label="默认终端">
         <div class="root-row">
-          <n-select v-model:value="form.defaultTerminal" :options="terminalSelectOptions" />
+          <n-select
+            v-model:value="form.defaultTerminal"
+            :options="terminalSelectOptions"
+            :to="true"
+          />
           <n-button @click="addApp('terminal')">添加</n-button>
           <n-button v-if="selectedTerminalCustom" @click="removeApp('terminal')">移除</n-button>
         </div>
