@@ -1,5 +1,11 @@
 # happy-worktree
 
+## 0.4.0
+
+### Minor Changes
+
+- a972e76: feat: Add shared config and member management to workspace (cc8f215)
+
 ## 0.3.1
 
 ### Patch Changes
