@@ -6,6 +6,7 @@ import type {
   CreateWorktreePayload,
   Settings
 } from '../shared/types.ts'
+import type { UpdateState } from '../shared/update.ts'
 
 const api = {
   listRepos: () => ipcRenderer.invoke('repos:list'),
@@ -52,7 +53,19 @@ const api = {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings: Settings) => ipcRenderer.invoke('settings:set', settings),
   pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
-  pickApplication: () => ipcRenderer.invoke('apps:pick')
+  pickApplication: () => ipcRenderer.invoke('apps:pick'),
+  getUpdateState: () => ipcRenderer.invoke('update:getState'),
+  confirmUpdate: () => ipcRenderer.invoke('update:confirm'),
+  cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
+  onUpdateState: (callback: (state: UpdateState) => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: UpdateState): void => {
+      callback(state)
+    }
+    ipcRenderer.on('update:state', listener)
+    return () => {
+      ipcRenderer.removeListener('update:state', listener)
+    }
+  }
 }
 
 if (process.contextIsolated) {
