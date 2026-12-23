@@ -11,7 +11,7 @@ permissions:
   contents: write
 
 jobs:
-  generate-changesets:
+  version-pr:
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -42,7 +42,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Generate changesets
+      - name: Create version pull request
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -50,12 +50,13 @@ jobs:
           git fetch --tags --force origin main
 
           version=$(node -p "require('./package.json').version")
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/generate-changesets --base main --state open --json number --jq '.[0].number // empty')
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head changeset-release/main --base main --state open --json number --jq '.[0].number // empty')
+          legacy_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/generate-changesets --base main --state open --json number --jq '.[0].number // empty')
           if tag=$(git describe --tags --abbrev=0 2>/dev/null); then
             if [ "$tag" != "v${version}" ] && [ "$tag" != "$version" ]; then
-              echo "Skip changeset generation until ${version} is tagged"
-              if [ -n "$pr" ] && ! git ls-tree -r --name-only origin/main -- .changeset | grep -E '\.md$' | grep -v '/README\.md$' | grep -q .; then
-                gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+              echo "Skip version pull request until ${version} is tagged"
+              if [ -n "$legacy_pr" ]; then
+                gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
               fi
               exit 0
             fi
@@ -63,74 +64,50 @@ jobs:
 
           git switch -C main origin/main
           pnpm changeset:gen
-          git add .changeset
 
-          if git diff --cached --quiet origin/main -- .changeset; then
-            echo "No changeset changes"
+          if ! find .changeset -maxdepth 1 -type f -name '*.md' ! -name 'README.md' | grep -q .; then
+            echo "No changesets to version"
             if [ -n "$pr" ]; then
               gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            if [ -n "$legacy_pr" ]; then
+              gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
             fi
             exit 0
           fi
 
-          git switch -C chore/generate-changesets
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: generate changesets"
-          git push --force-with-lease origin chore/generate-changesets
+          pnpm ci:version
 
-          if [ -z "$pr" ]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head chore/generate-changesets \
-              --title "chore: generate changesets" \
-              --body "Generate changesets from Conventional Commits since the last release tag."
+          if git diff --quiet origin/main -- package.json; then
+            echo "Version did not change"
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            if [ -n "$legacy_pr" ]; then
+              gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            exit 0
           fi
 
-  changeset:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    outputs:
-      has-changesets: ${{ steps.changesets.outputs.has-changesets }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
+          git switch -C changeset-release/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- package.json CHANGELOG.md .changeset
+          git commit -m "chore: version package"
+          git fetch origin changeset-release/main || true
+          git push --force-with-lease origin changeset-release/main
 
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 12
+          if [ -n "$legacy_pr" ]; then
+            gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
+          fi
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Create GitHub App Token
-        uses: actions/create-github-app-token@v3.5.0
-        id: app-token
-        with:
-          client-id: ${{ vars.CHANGESET_ROBOT_APP_CLIENT_ID }}
-          private-key: ${{ secrets.CHANGESET_ROBOT_APP_PRIVATE_KEY }}
-          permission-contents: write
-          permission-pull-requests: write
-
-      - name: Create Release Pull Request
-        id: changesets
-        uses: changesets/action@v2.2.0
-        with:
-          pr-title: 'chore: version package'
-          commit-message: 'chore: version package'
-          version-script: pnpm ci:version
-          create-github-releases: false
-          push-git-tags: false
-          github-token: ${{ steps.app-token.outputs.token }}
+          if [ -z "$pr" ]; then
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head changeset-release/main \
+              --title "chore: version package" \
+              --body "Generate changesets from Conventional Commits since the last release tag and bump the package version."
+          fi
 
   version:
-    needs: changeset
-    if: needs.changeset.outputs.has-changesets != 'true'
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.check.outputs.changed }}
@@ -322,7 +299,7 @@ jobs:
             --title "$tag" \
             --generate-notes
 
-  refresh-changesets:
+  refresh-version-pr:
     needs: publish
     if: needs.publish.result == 'success'
     runs-on: ubuntu-latest
@@ -355,7 +332,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile --ignore-scripts
 
-      - name: Generate changesets
+      - name: Create version pull request
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
@@ -363,12 +340,13 @@ jobs:
           git fetch --tags --force origin main
 
           version=$(node -p "require('./package.json').version")
-          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/generate-changesets --base main --state open --json number --jq '.[0].number // empty')
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head changeset-release/main --base main --state open --json number --jq '.[0].number // empty')
+          legacy_pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --head chore/generate-changesets --base main --state open --json number --jq '.[0].number // empty')
           if tag=$(git describe --tags --abbrev=0 2>/dev/null); then
             if [ "$tag" != "v${version}" ] && [ "$tag" != "$version" ]; then
-              echo "Skip changeset generation until ${version} is tagged"
-              if [ -n "$pr" ] && ! git ls-tree -r --name-only origin/main -- .changeset | grep -E '\.md$' | grep -v '/README\.md$' | grep -q .; then
-                gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+              echo "Skip version pull request until ${version} is tagged"
+              if [ -n "$legacy_pr" ]; then
+                gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
               fi
               exit 0
             fi
@@ -376,24 +354,45 @@ jobs:
 
           git switch -C main origin/main
           pnpm changeset:gen
-          git add .changeset
 
-          if git diff --cached --quiet origin/main -- .changeset; then
-            echo "No changeset changes"
+          if ! find .changeset -maxdepth 1 -type f -name '*.md' ! -name 'README.md' | grep -q .; then
+            echo "No changesets to version"
             if [ -n "$pr" ]; then
               gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            if [ -n "$legacy_pr" ]; then
+              gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
             fi
             exit 0
           fi
 
-          git switch -C chore/generate-changesets
+          pnpm ci:version
+
+          if git diff --quiet origin/main -- package.json; then
+            echo "Version did not change"
+            if [ -n "$pr" ]; then
+              gh pr close "$pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            if [ -n "$legacy_pr" ]; then
+              gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
+            fi
+            exit 0
+          fi
+
+          git switch -C changeset-release/main
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: generate changesets"
-          git push --force-with-lease origin chore/generate-changesets
+          git add -A -- package.json CHANGELOG.md .changeset
+          git commit -m "chore: version package"
+          git fetch origin changeset-release/main || true
+          git push --force-with-lease origin changeset-release/main
+
+          if [ -n "$legacy_pr" ]; then
+            gh pr close "$legacy_pr" --repo "$GITHUB_REPOSITORY"
+          fi
 
           if [ -z "$pr" ]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head chore/generate-changesets \
-              --title "chore: generate changesets" \
-              --body "Generate changesets from Conventional Commits since the last release tag."
+            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head changeset-release/main \
+              --title "chore: version package" \
+              --body "Generate changesets from Conventional Commits since the last release tag and bump the package version."
           fi

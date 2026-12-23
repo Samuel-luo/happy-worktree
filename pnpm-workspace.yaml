@@ -1,3 +1,5 @@
 allowBuilds:
   electron-sparkle-updater: false
   electron-winstaller: false
+patchedDependencies:
+  electron-sparkle-updater@0.5.3: patches/electron-sparkle-updater@0.5.3.patch

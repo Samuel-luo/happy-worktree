@@ -51,7 +51,7 @@ flowchart TD
 
 提交说明使用 [Conventional Commits](https://www.conventionalcommits.org/)。`feat` 升 minor，`fix`、`perf`、`revert` 升 patch。带 `!` 或脚注中有 `BREAKING CHANGE:` 升 major。`chore`、`docs` 等其他类型不升版本。
 
-本地开发不生成 changeset。`main` 更新后，GitHub Actions 会按上次发版 tag 打开 changeset PR。详见 [DEVELOPMENT.zh.md](./DEVELOPMENT.zh.md)。
+本地开发不生成 changeset。`main` 更新后，GitHub Actions 会按上次发版 tag 打开版本 PR。详见 [DEVELOPMENT.zh.md](./DEVELOPMENT.zh.md)。
 
 ## 打开 Pull request
 

@@ -56,6 +56,7 @@ const api = {
   saveLanguage: (language: Settings['language']) =>
     ipcRenderer.invoke('settings:setLanguage', language),
   closeSettingsWindow: () => ipcRenderer.invoke('settings:close'),
+  resizeSettingsWindow: (height: number) => ipcRenderer.invoke('settings:resize', height),
   onSettingsRequestClose: (callback: () => void) => {
     const listener = (): void => {
       callback()
@@ -79,6 +80,9 @@ const api = {
   getUpdateState: () => ipcRenderer.invoke('update:getState'),
   confirmUpdate: () => ipcRenderer.invoke('update:confirm'),
   cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
+  backgroundUpdate: () => ipcRenderer.invoke('update:background'),
+  openUpdateWindow: () => ipcRenderer.invoke('update:open'),
+  resizeUpdateWindow: (height: number) => ipcRenderer.invoke('update:resize', height),
   onUpdateState: (callback: (state: UpdateState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: UpdateState): void => {
       callback(state)
