@@ -1,18 +1,17 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { darkTheme, zhCN, type GlobalThemeOverrides } from 'naive-ui'
+import { onMounted, onUnmounted, ref } from 'vue'
+import { darkTheme, type GlobalThemeOverrides } from 'naive-ui'
 import WorktreeSidebar from './components/WorktreeSidebar.vue'
 import WorktreePanel from './components/WorktreePanel.vue'
-import SettingsPanel from './components/SettingsPanel.vue'
 import CreateWorktreeDialog from './components/CreateWorktreeDialog.vue'
 import AddRepoDialog from './components/AddRepoDialog.vue'
-import { message } from './feedback.ts'
+import { errorMessage, message } from './feedback.ts'
+import { applyLanguage, naiveDateLocale, naiveLocale } from './i18n.ts'
 import { useSettingsStore } from './stores/settings.ts'
 import { useWorkspaceStore } from './stores/workspace.ts'
 
 const workspace = useWorkspaceStore()
 const settings = useSettingsStore()
-const showSettings = ref(false)
 const creating = ref(false)
 const addingRepo = ref(false)
 const sidebarTab = ref<'worktree' | 'repo'>('worktree')
@@ -40,16 +39,10 @@ const themeOverrides: GlobalThemeOverrides = {
   }
 }
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
-}
-
 async function boot(): Promise<void> {
   try {
     await settings.load()
+    applyLanguage(settings.settings.language)
     await workspace.loadProtectedPaths()
     await workspace.loadRepos()
     await workspace.loadWorktrees()
@@ -74,8 +67,24 @@ function onRepoAdded(): void {
   sidebarTab.value = 'repo'
 }
 
+let stopSettingsChanged: (() => void) | undefined
+
 onMounted(() => {
   void boot()
+  stopSettingsChanged = window.api.onSettingsChanged(() => {
+    void settings
+      .load()
+      .then(() => {
+        applyLanguage(settings.settings.language)
+      })
+      .catch((error: unknown) => {
+        message.error(errorMessage(error))
+      })
+  })
+})
+
+onUnmounted(() => {
+  stopSettingsChanged?.()
 })
 </script>
 
@@ -84,7 +93,8 @@ onMounted(() => {
     class="provider"
     :theme="darkTheme"
     :theme-overrides="themeOverrides"
-    :locale="zhCN"
+    :locale="naiveLocale"
+    :date-locale="naiveDateLocale"
   >
     <div class="shell">
       <WorktreeSidebar
@@ -92,12 +102,7 @@ onMounted(() => {
         @create="creating = true"
         @add-repo="addingRepo = true"
       />
-      <SettingsPanel v-if="showSettings" @close="showSettings = false" />
-      <WorktreePanel
-        v-show="!showSettings"
-        :mode="sidebarTab"
-        @open-settings="showSettings = true"
-      />
+      <WorktreePanel :mode="sidebarTab" />
       <CreateWorktreeDialog
         v-model="creating"
         @created="onCreated"

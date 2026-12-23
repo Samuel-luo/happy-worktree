@@ -9,7 +9,8 @@ const emptySettings: Settings = {
   customIdes: [],
   customTerminals: [],
   pathMode: 'sibling',
-  worktreeRoot: ''
+  worktreeRoot: '',
+  language: 'en'
 }
 
 export const useSettingsStore = defineStore('settings', () => {
@@ -25,10 +26,16 @@ export const useSettingsStore = defineStore('settings', () => {
     settings.value = await window.api.saveSettings(next)
   }
 
+  async function saveLanguage(language: Settings['language']): Promise<void> {
+    settings.value = await window.api.saveLanguage(language)
+    apps.value = await window.api.detectApps()
+  }
+
   return {
     settings,
     apps,
     load,
-    save
+    save,
+    saveLanguage
   }
 })

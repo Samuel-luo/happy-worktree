@@ -5,6 +5,7 @@ import { is } from '@electron-toolkit/utils'
 import electronUpdater from 'electron-updater'
 import { loadSparkleBridgeForApp, type SparkleBridge } from 'electron-sparkle-updater'
 import type { UpdateState } from '../shared/update.ts'
+import { t } from './i18n.ts'
 
 const { autoUpdater } = electronUpdater
 
@@ -56,7 +57,7 @@ function openUpdateWindow(): void {
     show: false,
     autoHideMenuBar: true,
     backgroundColor: '#1b1d1f',
-    title: '检查更新',
+    title: t('update.title'),
     parent: mainWindow ?? undefined,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -111,7 +112,7 @@ async function initSparkle(): Promise<void> {
 
   sparkle.setEventHandler((event) => {
     if (event.type === 'checking') {
-      setState({ phase: 'checking', message: '正在检查更新…', percent: 0 })
+      setState({ phase: 'checking', message: t('update.checking'), percent: 0 })
       if (manualCheck) {
         openUpdateWindow()
       }
@@ -121,7 +122,9 @@ async function initSparkle(): Promise<void> {
       setState({
         phase: 'available',
         version: event.version ?? '',
-        message: event.version ? `发现新版本 ${event.version}` : '发现新版本',
+        message: event.version
+          ? t('update.found', { version: event.version })
+          : t('update.foundUnknown'),
         percent: 0
       })
       openUpdateWindow()
@@ -132,7 +135,7 @@ async function initSparkle(): Promise<void> {
       setState({
         phase: extracting ? 'extracting' : 'downloading',
         percent: Math.round(event.percent ?? 0),
-        message: extracting ? '正在准备更新…' : '正在下载更新…'
+        message: extracting ? t('update.preparing') : t('update.downloading')
       })
       openUpdateWindow()
       return
@@ -142,7 +145,7 @@ async function initSparkle(): Promise<void> {
         phase: 'downloaded',
         version: event.version ?? state.version,
         percent: 100,
-        message: '更新已下载，安装后会重新打开应用'
+        message: t('update.downloaded')
       })
       openUpdateWindow()
       if (installing) {
@@ -155,7 +158,7 @@ async function initSparkle(): Promise<void> {
         phase: 'not-available',
         version: '',
         percent: 0,
-        message: '当前已是最新版本'
+        message: t('update.latest')
       })
       if (manualCheck) {
         openUpdateWindow()
@@ -166,7 +169,7 @@ async function initSparkle(): Promise<void> {
     if (event.type === 'error') {
       setState({
         phase: 'error',
-        message: event.message || '检查更新失败'
+        message: event.message || t('update.failed')
       })
       if (manualCheck || updateWindow) {
         openUpdateWindow()
@@ -190,7 +193,7 @@ function initWindowsUpdater(): void {
   autoUpdater.on('error', (error) => {
     setState({
       phase: 'error',
-      message: error instanceof Error ? error.message : '检查更新失败'
+      message: error instanceof Error ? error.message : t('update.failed')
     })
     if (manualCheck || updateWindow) {
       openUpdateWindow()
@@ -198,7 +201,7 @@ function initWindowsUpdater(): void {
     manualCheck = false
   })
   autoUpdater.on('checking-for-update', () => {
-    setState({ phase: 'checking', message: '正在检查更新…', percent: 0 })
+    setState({ phase: 'checking', message: t('update.checking'), percent: 0 })
     if (manualCheck) {
       openUpdateWindow()
     }
@@ -207,7 +210,7 @@ function initWindowsUpdater(): void {
     setState({
       phase: 'available',
       version: info.version,
-      message: `发现新版本 ${info.version}`,
+      message: t('update.found', { version: info.version }),
       percent: 0
     })
     openUpdateWindow()
@@ -216,7 +219,7 @@ function initWindowsUpdater(): void {
     setState({
       phase: 'downloading',
       percent: Math.round(progress.percent),
-      message: '正在下载更新…'
+      message: t('update.downloading')
     })
     openUpdateWindow()
   })
@@ -225,7 +228,7 @@ function initWindowsUpdater(): void {
       phase: 'downloaded',
       version: info.version,
       percent: 100,
-      message: '更新已下载，安装后会重新打开应用'
+      message: t('update.downloaded')
     })
     openUpdateWindow()
     if (installing) {
@@ -237,7 +240,7 @@ function initWindowsUpdater(): void {
       phase: 'not-available',
       version: '',
       percent: 0,
-      message: '当前已是最新版本'
+      message: t('update.latest')
     })
     if (manualCheck) {
       openUpdateWindow()
@@ -277,7 +280,7 @@ export function checkForUpdatesManually(): void {
     phase: 'checking',
     version: '',
     percent: 0,
-    message: '正在检查更新…',
+    message: t('update.checking'),
     manual: true
   })
   openUpdateWindow()
@@ -285,7 +288,7 @@ export function checkForUpdatesManually(): void {
   if (is.dev || !app.isPackaged) {
     setState({
       phase: 'unsupported',
-      message: '开发模式不检查更新'
+      message: t('update.devUnsupported')
     })
     return
   }
@@ -294,7 +297,7 @@ export function checkForUpdatesManually(): void {
     if (!sparkle) {
       setState({
         phase: 'unsupported',
-        message: '当前环境无法检查更新'
+        message: t('update.envUnsupported')
       })
       return
     }
@@ -309,14 +312,14 @@ export function checkForUpdatesManually(): void {
 
   setState({
     phase: 'unsupported',
-    message: '当前系统暂不支持自动更新'
+    message: t('update.osUnsupported')
   })
 }
 
 function confirmUpdate(): void {
   installing = true
   if (state.phase === 'downloaded') {
-    setState({ phase: 'installing', message: '正在安装更新…' })
+    setState({ phase: 'installing', message: t('update.installing') })
     if (process.platform === 'darwin') {
       sparkle?.installUpdateNow()
       return
@@ -327,7 +330,7 @@ function confirmUpdate(): void {
 
   setState({
     phase: state.phase === 'available' ? 'downloading' : state.phase,
-    message: '正在下载更新…'
+    message: t('update.downloading')
   })
 }
 

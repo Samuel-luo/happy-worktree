@@ -34,6 +34,23 @@ function createWindow(): void {
     return { action: 'deny' }
   })
 
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if (input.type !== 'keyDown') {
+      return
+    }
+    const reload =
+      (input.code === 'KeyR' && (input.control || input.meta) && !input.alt) || input.code === 'F5'
+    if (!reload) {
+      return
+    }
+    event.preventDefault()
+    if (input.shift) {
+      mainWindow.webContents.reloadIgnoringCache()
+      return
+    }
+    mainWindow.webContents.reload()
+  })
+
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {

@@ -8,6 +8,7 @@ import type {
 } from '../../shared/types.ts'
 import { assertBranchName } from './repo.ts'
 import { runGit, runGitAllowFail } from './exec.ts'
+import { t } from '../i18n.ts'
 
 type ListOptions = {
   includeStatus?: boolean
@@ -168,11 +169,11 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
   const branch = payload.branch.trim()
 
   if (!branch) {
-    throw new Error('请填写分支名')
+    throw new Error(t('errors.branchRequired'))
   }
   if (existsSync(targetPath)) {
     if (!statSync(targetPath).isDirectory() || readdirSync(targetPath).length > 0) {
-      throw new Error('目标目录已存在且不是空目录')
+      throw new Error(t('errors.targetNotEmpty'))
     }
   }
 
@@ -183,7 +184,7 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
   const worktrees = await listWorktrees(repoPath, { includeStatus: false })
   const occupied = worktrees.find((item) => item.branch === branch)
   if (occupied) {
-    throw new Error(`分支 ${branch} 已在 ${occupied.path} 中使用`)
+    throw new Error(t('errors.branchUsed', { branch, path: occupied.path }))
   }
 
   const branches = await listBranches(repoPath)
@@ -191,17 +192,17 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
   if (payload.source === 'local') {
     const local = branches.find((item) => item.kind === 'local' && item.name === branch)
     if (!local) {
-      throw new Error(`本地分支不存在：${branch}`)
+      throw new Error(t('errors.localBranchMissing', { branch }))
     }
     await runGit(repoPath, ['worktree', 'add', targetPath, branch])
   } else if (payload.source === 'remote') {
     const remoteBranch = payload.remoteBranch?.trim()
     if (!remoteBranch) {
-      throw new Error('请选择远程分支')
+      throw new Error(t('errors.remoteBranchRequired'))
     }
     const remote = branches.find((item) => item.kind === 'remote' && item.name === remoteBranch)
     if (!remote) {
-      throw new Error(`远程分支不存在：${remoteBranch}`)
+      throw new Error(t('errors.remoteBranchMissing', { branch: remoteBranch }))
     }
     const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
     if (localExists) {
@@ -212,7 +213,7 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
   } else {
     const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
     if (localExists) {
-      throw new Error(`本地分支已存在：${branch}`)
+      throw new Error(t('errors.localBranchExists', { branch }))
     }
     const startPoint = payload.startPoint?.trim() || 'HEAD'
     await runGit(repoPath, ['worktree', 'add', '-b', branch, targetPath, startPoint])
@@ -220,7 +221,7 @@ export async function createWorktree(payload: CreateGitWorktreePayload): Promise
 
   const created = (await listWorktrees(repoPath)).find((item) => samePath(item.path, targetPath))
   if (!created) {
-    throw new Error('worktree 已创建，但列表刷新失败')
+    throw new Error(t('errors.worktreeCreatedRefreshFailed'))
   }
   return created
 }
@@ -232,7 +233,7 @@ export async function moveWorktree(
 ): Promise<void> {
   const targetPath = resolve(toPath)
   if (existsSync(targetPath)) {
-    throw new Error('目标目录已存在')
+    throw new Error(t('errors.targetExists'))
   }
   mkdirSync(dirname(targetPath), { recursive: true })
   await runGit(repoPath, ['worktree', 'move', fromPath, targetPath])
@@ -253,10 +254,10 @@ export async function removeWorktree(
   const worktrees = await listWorktrees(repoPath, { includeStatus: false })
   const target = worktrees.find((item) => samePath(item.path, worktreePath))
   if (!target) {
-    throw new Error('找不到这个 worktree')
+    throw new Error(t('errors.worktreeNotFound'))
   }
   if (target.isMain) {
-    throw new Error('主工作区不能删除')
+    throw new Error(t('errors.mainCannotDelete'))
   }
 
   const args = force

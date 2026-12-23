@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { ChevronDownOutline, ChevronForwardOutline } from '@vicons/ionicons5'
-import { confirmDialog, message } from '../feedback.ts'
+import { confirmDialog, errorMessage, message } from '../feedback.ts'
 import { useWorkspaceStore } from '../stores/workspace.ts'
 const tab = defineModel<'worktree' | 'repo'>('tab', { default: 'worktree' })
 
@@ -10,6 +11,7 @@ const emit = defineEmits<{
   addRepo: []
 }>()
 
+const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const showingRepos = computed(() => tab.value === 'repo')
 const creatingGroup = ref(false)
@@ -29,23 +31,16 @@ const groupedRepos = computed(() => {
   const ungrouped = workspace.repos.filter(
     (repo) => !repo.groupId || !workspace.groups.some((group) => group.id === repo.groupId)
   )
-  return [{ id: '', name: '未分组', repos: ungrouped }, ...sections].filter(
+  return [{ id: '', name: t('common.ungrouped'), repos: ungrouped }, ...sections].filter(
     (section) => section.repos.length > 0
   )
 })
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
-}
-
 async function removeRepo(repoPath: string, repoName: string): Promise<void> {
   const confirmed = await confirmDialog({
-    title: '移除仓库',
-    content: `从列表中移除 ${repoName}？磁盘上的仓库会保留。`,
-    positiveText: '移除',
+    title: t('sidebar.removeRepoTitle'),
+    content: t('sidebar.removeRepoContent', { name: repoName }),
+    positiveText: t('common.remove'),
     danger: true
   })
   if (!confirmed) {
@@ -107,9 +102,9 @@ async function saveRenameGroup(): Promise<void> {
 
 async function removeGroup(groupId: string, name: string): Promise<void> {
   const confirmed = await confirmDialog({
-    title: '删除分组',
-    content: `删除分组 ${name}？组里的仓库会回到未分组。`,
-    positiveText: '删除',
+    title: t('sidebar.deleteGroupTitle'),
+    content: t('sidebar.deleteGroupContent', { name }),
+    positiveText: t('common.delete'),
     danger: true
   })
   if (!confirmed) {
@@ -147,7 +142,7 @@ async function removeGroup(groupId: string, name: string): Promise<void> {
           <n-input
             v-model:value="renamingGroupName"
             size="small"
-            placeholder="分组名称"
+            :placeholder="t('sidebar.groupName')"
             @keyup.enter="saveRenameGroup"
           />
           <n-button
@@ -156,9 +151,9 @@ async function removeGroup(groupId: string, name: string): Promise<void> {
             :disabled="!canSaveRenameGroup"
             @click="saveRenameGroup"
           >
-            保存
+            {{ t('common.save') }}
           </n-button>
-          <n-button size="small" @click="renamingGroupId = null">取消</n-button>
+          <n-button size="small" @click="renamingGroupId = null">{{ t('common.cancel') }}</n-button>
         </div>
         <div
           v-else-if="section.id || groupedRepos.some((item) => item.id)"
@@ -182,10 +177,10 @@ async function removeGroup(groupId: string, name: string): Promise<void> {
               type="button"
               @click.stop="startRenameGroup(section.id, section.name)"
             >
-              重命名
+              {{ t('common.rename') }}
             </button>
             <button class="link" type="button" @click.stop="removeGroup(section.id, section.name)">
-              删除
+              {{ t('common.delete') }}
             </button>
           </span>
         </div>
@@ -199,7 +194,9 @@ async function removeGroup(groupId: string, name: string): Promise<void> {
             @click="workspace.selectRepo(repo.path)"
           >
             <span class="name">{{ repo.name }}</span>
-            <span class="remove" @click.stop="removeRepo(repo.path, repo.name)">移除</span>
+            <span class="remove" @click.stop="removeRepo(repo.path, repo.name)">{{
+              t('common.remove')
+            }}</span>
           </button>
         </template>
       </section>
@@ -207,22 +204,24 @@ async function removeGroup(groupId: string, name: string): Promise<void> {
         <n-input
           v-model:value="groupName"
           size="small"
-          placeholder="分组名称"
+          :placeholder="t('sidebar.groupName')"
           @keyup.enter="saveGroup"
         />
         <n-button size="small" type="primary" :disabled="!canSaveGroup" @click="saveGroup">
-          保存
+          {{ t('common.save') }}
         </n-button>
-        <n-button size="small" @click="creatingGroup = false">取消</n-button>
+        <n-button size="small" @click="creatingGroup = false">{{ t('common.cancel') }}</n-button>
       </div>
     </div>
     <div class="actions">
       <n-button v-if="!showingRepos" type="primary" block @click="emit('create')">
-        新建 worktree
+        {{ t('sidebar.newWorktree') }}
       </n-button>
       <template v-else>
-        <n-button type="primary" block @click="emit('addRepo')">添加仓库</n-button>
-        <n-button block @click="creatingGroup = true">新建分组</n-button>
+        <n-button type="primary" block @click="emit('addRepo')">{{
+          t('sidebar.addRepo')
+        }}</n-button>
+        <n-button block @click="creatingGroup = true">{{ t('sidebar.newGroup') }}</n-button>
       </template>
     </div>
   </aside>

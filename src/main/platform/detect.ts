@@ -4,6 +4,7 @@ import { promisify } from 'util'
 import type { CustomApp, DetectedApps } from '../../shared/types.ts'
 import { withUserPath } from '../env.ts'
 import { getSettings } from '../store/config.ts'
+import { t } from '../i18n.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -77,7 +78,7 @@ export async function detectApps(): Promise<DetectedApps> {
               ? [{ id: 'windows-terminal', name: 'Windows Terminal', available: true }]
               : []),
             { id: 'powershell', name: 'PowerShell', available: true },
-            { id: 'cmd', name: '命令提示符', available: true }
+            { id: 'cmd', name: t('apps.commandPrompt'), available: true }
           ]),
       ...toCustomOptions(settings.customTerminals)
     ]

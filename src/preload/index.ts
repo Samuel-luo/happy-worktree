@@ -53,6 +53,27 @@ const api = {
   reveal: (targetPath: string) => ipcRenderer.invoke('open:reveal', targetPath),
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings: Settings) => ipcRenderer.invoke('settings:set', settings),
+  saveLanguage: (language: Settings['language']) =>
+    ipcRenderer.invoke('settings:setLanguage', language),
+  closeSettingsWindow: () => ipcRenderer.invoke('settings:close'),
+  onSettingsRequestClose: (callback: () => void) => {
+    const listener = (): void => {
+      callback()
+    }
+    ipcRenderer.on('settings:request-close', listener)
+    return () => {
+      ipcRenderer.removeListener('settings:request-close', listener)
+    }
+  },
+  onSettingsChanged: (callback: () => void) => {
+    const listener = (): void => {
+      callback()
+    }
+    ipcRenderer.on('settings:changed', listener)
+    return () => {
+      ipcRenderer.removeListener('settings:changed', listener)
+    }
+  },
   pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
   pickApplication: () => ipcRenderer.invoke('apps:pick'),
   getUpdateState: () => ipcRenderer.invoke('update:getState'),

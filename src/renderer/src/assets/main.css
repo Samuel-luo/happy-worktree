@@ -73,6 +73,10 @@ textarea {
   scrollbar-gutter: stable;
 }
 
+.n-dialog.n-modal > .n-dialog__content {
+  margin-top: 32px;
+}
+
 .n-card.n-modal > .n-card__footer {
   padding-top: var(--n-padding-bottom);
 }
