@@ -1,5 +1,11 @@
 # happy-worktree
 
+## 0.7.0
+
+### Minor Changes
+
+- feat: Consolidate version PR generation into release workflow (600f969)
+
 ## 0.6.0
 
 ### Minor Changes
