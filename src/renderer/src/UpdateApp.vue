@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { darkTheme, type GlobalThemeOverrides } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import type { UpdateState } from '../../shared/update.ts'
@@ -22,27 +22,49 @@ const state = ref<UpdateState>({
   version: '',
   percent: 0,
   message: '',
-  manual: true
+  manual: true,
+  background: false
 })
 
+const downloading = computed(() => ['downloading', 'extracting'].includes(state.value.phase))
+const downloaded = computed(() => state.value.phase === 'downloaded')
 const showProgress = computed(() =>
-  ['available', 'downloading', 'extracting', 'downloaded', 'installing'].includes(state.value.phase)
+  ['downloading', 'extracting', 'downloaded', 'installing'].includes(state.value.phase)
 )
 const canConfirm = computed(() =>
   ['available', 'downloading', 'extracting', 'downloaded'].includes(state.value.phase)
 )
 const confirmText = computed(() =>
-  state.value.phase === 'downloaded' ? t('update.installRestart') : t('update.update')
+  downloaded.value ? t('update.installRestart') : t('update.update')
 )
-const cancelText = computed(() =>
-  ['not-available', 'error', 'unsupported'].includes(state.value.phase)
-    ? t('common.close')
-    : t('common.cancel')
-)
+const cancelText = computed(() => {
+  if (downloading.value) {
+    return t('update.cancelDownload')
+  }
+  if (downloaded.value) {
+    return t('update.cancelUpdate')
+  }
+  if (['not-available', 'error', 'unsupported'].includes(state.value.phase)) {
+    return t('common.close')
+  }
+  return t('common.cancel')
+})
 const statusText = computed(() => state.value.message || t('update.checking'))
 
 function applyState(next: UpdateState): void {
   state.value = next
+}
+
+async function fitWindow(): Promise<void> {
+  await nextTick()
+  const panel = document.querySelector('.panel')
+  if (!(panel instanceof HTMLElement)) {
+    return
+  }
+  const height = Math.ceil(panel.getBoundingClientRect().height)
+  if (height > 0) {
+    await window.api.resizeUpdateWindow(height)
+  }
 }
 
 async function confirm(): Promise<void> {
@@ -53,11 +75,26 @@ async function cancel(): Promise<void> {
   await window.api.cancelUpdate()
 }
 
+async function background(): Promise<void> {
+  await window.api.backgroundUpdate()
+}
+
 let stop: (() => void) | undefined
+
+watch(
+  state,
+  () => {
+    void fitWindow()
+  },
+  { deep: true }
+)
 
 onMounted(() => {
   stop = window.api.onUpdateState(applyState)
-  void window.api.getUpdateState().then(applyState)
+  void window.api.getUpdateState().then((next) => {
+    applyState(next)
+    void fitWindow()
+  })
 })
 
 onUnmounted(() => {
@@ -83,22 +120,30 @@ onUnmounted(() => {
         type="line"
         :percentage="state.percent"
         :show-indicator="true"
-        processing
       />
       <div class="actions">
         <n-button @click="cancel">{{ cancelText }}</n-button>
+        <n-button v-if="downloading" @click="background">{{ t('update.background') }}</n-button>
+        <n-button v-if="downloaded" @click="background">{{ t('update.later') }}</n-button>
         <n-button v-if="canConfirm" type="primary" @click="confirm">{{ confirmText }}</n-button>
       </div>
     </main>
   </n-config-provider>
 </template>
 
+<style>
+html,
+body,
+#app {
+  height: auto;
+}
+</style>
+
 <style scoped>
 .panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: 100%;
   padding: 22px 24px;
 }
 
@@ -117,10 +162,13 @@ h1 {
   color: #9a968e;
 }
 
+.panel :deep(.n-progress .n-progress-graph-line-fill) {
+  transition: none;
+}
+
 .actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: auto;
 }
 </style>

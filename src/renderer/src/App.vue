@@ -5,6 +5,7 @@ import WorktreeSidebar from './components/WorktreeSidebar.vue'
 import WorktreePanel from './components/WorktreePanel.vue'
 import CreateWorktreeDialog from './components/CreateWorktreeDialog.vue'
 import AddRepoDialog from './components/AddRepoDialog.vue'
+import UpdateStatus from './components/UpdateStatus.vue'
 import { errorMessage, message } from './feedback.ts'
 import { applyLanguage, naiveDateLocale, naiveLocale } from './i18n.ts'
 import { useSettingsStore } from './stores/settings.ts'
@@ -109,6 +110,7 @@ onUnmounted(() => {
         @manage-repos="openManageRepos"
       />
       <AddRepoDialog v-model="addingRepo" @added="onRepoAdded" />
+      <UpdateStatus />
     </div>
   </n-config-provider>
 </template>
@@ -123,7 +125,7 @@ onUnmounted(() => {
 .shell {
   display: grid;
   grid-template-columns: 240px 1fr;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .shell > * {

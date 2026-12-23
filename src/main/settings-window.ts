@@ -25,9 +25,10 @@ export function openSettingsWindow(): void {
   allowClose = false
   settingsWindow = new BrowserWindow({
     width: 640,
-    height: 640,
+    height: 520,
     minWidth: 560,
-    minHeight: 480,
+    minHeight: 320,
+    useContentSize: true,
     show: false,
     autoHideMenuBar: process.platform !== 'win32',
     backgroundColor: '#1b1d1f',
@@ -63,4 +64,13 @@ export function closeSettingsWindow(): void {
   }
   allowClose = true
   settingsWindow.close()
+}
+
+export function resizeSettingsWindow(height: number): void {
+  if (!settingsWindow || settingsWindow.isDestroyed() || !Number.isFinite(height)) {
+    return
+  }
+  const nextHeight = Math.max(1, Math.round(height))
+  const [width] = settingsWindow.getContentSize()
+  settingsWindow.setContentSize(width, nextHeight)
 }

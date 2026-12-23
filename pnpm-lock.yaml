@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  electron-sparkle-updater@0.5.3: 6f8b3b9673bb9edf59d809d47a1a7f38c8731a4b57943963ccf7c341d759abf2
+
 importers:
 
   .:
@@ -19,7 +22,7 @@ importers:
         version: 0.13.0
       electron-sparkle-updater:
         specifier: ^0.5.3
-        version: 0.5.3(electron@44.13.3(supports-color@7.2.0))
+        version: 0.5.3(patch_hash=6f8b3b9673bb9edf59d809d47a1a7f38c8731a4b57943963ccf7c341d759abf2)(electron@44.13.3(supports-color@7.2.0))
       electron-store:
         specifier: ^12.0.0
         version: 12.0.0
@@ -3997,7 +4000,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  electron-sparkle-updater@0.5.3(electron@44.13.3(supports-color@7.2.0)):
+  electron-sparkle-updater@0.5.3(patch_hash=6f8b3b9673bb9edf59d809d47a1a7f38c8731a4b57943963ccf7c341d759abf2)(electron@44.13.3(supports-color@7.2.0)):
     dependencies:
       node-addon-api: 8.9.2
       node-gyp: 13.2.0

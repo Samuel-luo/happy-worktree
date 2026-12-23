@@ -17,4 +17,5 @@ export type UpdateState = {
   percent: number
   message: string
   manual: boolean
+  background: boolean
 }

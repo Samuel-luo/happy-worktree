@@ -37,7 +37,7 @@ import {
 } from './store/config.ts'
 import { t } from './i18n.ts'
 import { setupAppMenu } from './menu.ts'
-import { closeSettingsWindow } from './settings-window.ts'
+import { closeSettingsWindow, resizeSettingsWindow } from './settings-window.ts'
 
 function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow | undefined {
   return BrowserWindow.fromWebContents(event.sender) ?? undefined
@@ -348,6 +348,10 @@ export function registerIpc(): void {
 
   ipcMain.handle('settings:close', () => {
     closeSettingsWindow()
+  })
+
+  ipcMain.handle('settings:resize', (_event, height: number) => {
+    resizeSettingsWindow(height)
   })
 
   ipcMain.handle('apps:pick', async (event) => {

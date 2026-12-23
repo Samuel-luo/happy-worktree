@@ -58,6 +58,7 @@ export type HappyWorktreeApi = {
   saveSettings: (settings: Settings) => Promise<Settings>
   saveLanguage: (language: Settings['language']) => Promise<Settings>
   closeSettingsWindow: () => Promise<void>
+  resizeSettingsWindow: (height: number) => Promise<void>
   onSettingsRequestClose: (callback: () => void) => () => void
   onSettingsChanged: (callback: () => void) => () => void
   pickDirectory: () => Promise<string | null>
@@ -65,6 +66,9 @@ export type HappyWorktreeApi = {
   getUpdateState: () => Promise<UpdateState>
   confirmUpdate: () => Promise<void>
   cancelUpdate: () => Promise<void>
+  backgroundUpdate: () => Promise<void>
+  openUpdateWindow: () => Promise<void>
+  resizeUpdateWindow: (height: number) => Promise<void>
   onUpdateState: (callback: (state: UpdateState) => void) => () => void
 }
 
