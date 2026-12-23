@@ -50,6 +50,7 @@ function errorMessage(error: unknown): string {
 async function boot(): Promise<void> {
   try {
     await settings.load()
+    await workspace.loadProtectedPaths()
     await workspace.loadRepos()
     await workspace.loadWorktrees()
   } catch (error) {

@@ -22,8 +22,10 @@ export { message }
 export function confirmDialog(options: {
   title: string
   content?: string
-  items?: Array<string | { title: string; details: string[] }>
-  warnings?: Array<{ title: string; details: string[] }>
+  items?: Array<
+    string | { title: string; details: Array<string | { text: string; danger?: boolean }> }
+  >
+  warnings?: Array<{ title: string; details: Array<string | { text: string; danger?: boolean }> }>
   positiveText: string
   negativeText?: string
   danger?: boolean
@@ -59,9 +61,9 @@ export function confirmDialog(options: {
                                 h(
                                   'div',
                                   {
-                                    style: 'color:#9a968e;font-size:12px;overflow-wrap:anywhere;'
+                                    style: `color:${typeof detail !== 'string' && detail.danger ? '#e0a15a' : '#9a968e'};font-size:12px;overflow-wrap:anywhere;`
                                   },
-                                  detail
+                                  typeof detail === 'string' ? detail : detail.text
                                 )
                               )
                             ])
@@ -80,9 +82,9 @@ export function confirmDialog(options: {
                             h(
                               'div',
                               {
-                                style: 'color:#9a968e;font-size:12px;overflow-wrap:anywhere;'
+                                style: `color:${typeof detail !== 'string' && detail.danger ? '#e0a15a' : '#9a968e'};font-size:12px;overflow-wrap:anywhere;`
                               },
-                              detail
+                              typeof detail === 'string' ? detail : detail.text
                             )
                           )
                         ])

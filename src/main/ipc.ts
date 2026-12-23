@@ -24,6 +24,7 @@ import {
   renameWorkspaceWorktree,
   suggestWorkspacePath
 } from './git/workspace.ts'
+import { listProtectedPaths } from './platform/dangerous-path.ts'
 import { detectApps } from './platform/detect.ts'
 import { openIde, openTerminal, revealPath } from './platform/open.ts'
 import {
@@ -253,6 +254,13 @@ export function registerIpc(): void {
 
   ipcMain.handle('worktrees:forget', async (_event, worktreePath: string) => {
     forgetWorkspaceWorktree(worktreePath)
+  })
+
+  ipcMain.handle('paths:protected', async () => {
+    return {
+      platform: process.platform,
+      paths: listProtectedPaths()
+    }
   })
 
   ipcMain.handle('apps:detect', async () => {

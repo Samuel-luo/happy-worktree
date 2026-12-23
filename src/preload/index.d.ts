@@ -49,6 +49,7 @@ export type HappyWorktreeApi = {
   ) => Promise<void>
   cleanupWorktreeRoot: (worktreePath: string, removeRoot: boolean) => Promise<void>
   forgetWorktree: (worktreePath: string) => Promise<void>
+  listProtectedPaths: () => Promise<{ platform: string; paths: string[] }>
   detectApps: () => Promise<DetectedApps>
   openIde: (targetPath: string, appId?: string) => Promise<void>
   openTerminal: (targetPath: string, appId?: string) => Promise<void>

@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { isDangerousPath as matchDangerousPath } from '../../../shared/dangerous-path.ts'
 import type {
   AddRepoResult,
   CloneRepoPayload,
@@ -16,6 +17,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const selectedRepoPath = ref('')
   const loadingRepos = ref(false)
   const loadingWorktrees = ref(false)
+  const protectedPaths = ref<string[]>([])
+  const pathPlatform = ref('darwin')
 
   const selectedWorktree = computed(
     () => worktrees.value.find((item) => item.path === selectedPath.value) ?? null
@@ -24,6 +27,16 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const selectedRepo = computed(
     () => repos.value.find((item) => item.path === selectedRepoPath.value) ?? null
   )
+
+  function isDangerousPath(targetPath: string): boolean {
+    return matchDangerousPath(targetPath, protectedPaths.value, pathPlatform.value)
+  }
+
+  async function loadProtectedPaths(): Promise<void> {
+    const result = await window.api.listProtectedPaths()
+    protectedPaths.value = result.paths
+    pathPlatform.value = result.platform
+  }
 
   async function loadRepos(): Promise<void> {
     loadingRepos.value = true
@@ -123,6 +136,8 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     selectedRepo,
     loadingRepos,
     loadingWorktrees,
+    isDangerousPath,
+    loadProtectedPaths,
     loadRepos,
     addRepo,
     addRepoPaths,

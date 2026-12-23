@@ -37,7 +37,12 @@ const worktreeLocked = computed(
 )
 const deleteHintItems = computed(() => {
   const items = ['删除各仓库的 Git worktree', '删除对应本地分支']
-  if ((workspace.selectedWorktree?.members.length ?? 0) > 1) {
+  if (
+    workspace.selectedWorktree &&
+    !workspace.selectedWorktree.members.some(
+      (member) => member.checkoutPath === workspace.selectedWorktree?.path
+    )
+  ) {
     items.push('处理 worktree 目录：目录为空则删除，有残留文件时会询问是否强制删除')
   }
   items.push('从列表移除记录')
@@ -183,14 +188,30 @@ async function removeWorktree(): Promise<void> {
   try {
     const issues = worktree.missing ? [] : await window.api.listWorktreeIssues(worktree.path)
     const dirty = issues.some((issue) => issue.reason === '有未提交改动')
+    const pathDangerous = workspace.isDangerousPath(worktree.path)
     if (issues.length > 0) {
       const confirmed = await confirmDialog({
         title: `删除 ${worktree.name}`,
         content: '以下仓库存在异常，请确认后再删除：',
-        warnings: issues.map((issue) => ({
-          title: `${issue.name}：${issue.reason}`,
-          details: [issue.path]
-        })),
+        warnings: [
+          ...issues.map((issue) => ({
+            title: `${issue.name}：${issue.reason}`,
+            details: [
+              {
+                text: issue.path,
+                danger: workspace.isDangerousPath(issue.path)
+              }
+            ]
+          })),
+          ...(pathDangerous
+            ? [
+                {
+                  title: '这是系统目录或危险路径，删除时请确认',
+                  details: [{ text: worktree.path, danger: true }]
+                }
+              ]
+            : [])
+        ],
         positiveText: dirty ? '强制删除' : '删除',
         danger: true
       })
@@ -365,7 +386,15 @@ watch(deletingSelected, (locked) => {
       <div class="info-block">
         <div class="info-row">
           <span class="label">路径</span>
-          <span class="info-path">{{ workspace.selectedWorktree.path }}</span>
+          <span
+            class="info-path"
+            :class="{ danger: workspace.isDangerousPath(workspace.selectedWorktree.path) }"
+          >
+            {{ workspace.selectedWorktree.path }}
+          </span>
+        </div>
+        <div v-if="workspace.isDangerousPath(workspace.selectedWorktree.path)" class="danger-hint">
+          这是系统目录或危险路径，删除时请确认
         </div>
         <div class="info-row">
           <span class="label">仓库</span>
@@ -449,7 +478,12 @@ watch(deletingSelected, (locked) => {
               <span v-if="member.dirty" class="tag warn">有改动</span>
               <span v-if="member.missing" class="tag warn">目录缺失</span>
             </div>
-            <div class="path">{{ member.checkoutPath }}</div>
+            <div class="path" :class="{ danger: workspace.isDangerousPath(member.checkoutPath) }">
+              {{ member.checkoutPath }}
+              <span v-if="workspace.isDangerousPath(member.checkoutPath)">
+                · 系统目录或危险路径
+              </span>
+            </div>
           </div>
           <div class="meta">{{ member.shortHead }}</div>
         </article>
@@ -515,6 +549,10 @@ h1 {
   color: #9a968e;
 }
 
+.path.danger {
+  color: #e0a15a;
+}
+
 .path {
   margin: 0;
   overflow: hidden;
@@ -546,6 +584,15 @@ h1 {
 
 .info-path {
   overflow-wrap: anywhere;
+}
+
+.info-path.danger,
+.danger-hint {
+  color: #e0a15a;
+}
+
+.danger-hint {
+  font-size: 12px;
 }
 
 .header-actions,

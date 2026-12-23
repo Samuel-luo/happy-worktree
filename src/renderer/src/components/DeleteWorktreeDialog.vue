@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useWorkspaceStore } from '../stores/workspace.ts'
 import type { WorktreeView } from '../../../shared/types.ts'
 
 type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'waiting'
@@ -25,6 +26,8 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   completed: []
 }>()
+
+const workspace = useWorkspaceStore()
 
 const steps = ref<DeleteStep[]>([])
 const running = ref(false)
@@ -91,7 +94,7 @@ function buildSteps(): DeleteStep[] {
       branch: member.branch
     })
   }
-  if (props.worktree.members.length > 1) {
+  if (!props.worktree.members.some((member) => member.checkoutPath === props.worktree.path)) {
     next.push({
       id: 'root',
       title: '处理 worktree 目录',
@@ -148,7 +151,7 @@ async function runStep(index: number): Promise<void> {
       if (leftovers.length > 0 && leftoverChoice.value === null) {
         updateStep(index, {
           status: 'waiting',
-          details: leftovers,
+          details: [props.worktree.path, ...leftovers],
           error: ''
         })
         return
@@ -246,7 +249,15 @@ watch(
             {{ statusText(step.status) }}
           </n-tag>
         </div>
-        <div v-for="detail in step.details" :key="detail" class="step-detail">{{ detail }}</div>
+        <div
+          v-for="detail in step.details"
+          :key="detail"
+          class="step-detail"
+          :class="{ danger: workspace.isDangerousPath(detail) }"
+        >
+          {{ detail }}
+          <span v-if="workspace.isDangerousPath(detail)"> · 系统目录或危险路径</span>
+        </div>
         <n-alert v-if="step.status === 'failed'" type="error" :show-icon="true" class="step-alert">
           {{ step.error }}
         </n-alert>
@@ -310,6 +321,10 @@ watch(
   color: #9a968e;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.step-detail.danger {
+  color: #e0a15a;
 }
 
 .step-alert {

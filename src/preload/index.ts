@@ -44,6 +44,7 @@ const api = {
   cleanupWorktreeRoot: (worktreePath: string, removeRoot: boolean) =>
     ipcRenderer.invoke('worktrees:cleanupRoot', worktreePath, removeRoot),
   forgetWorktree: (worktreePath: string) => ipcRenderer.invoke('worktrees:forget', worktreePath),
+  listProtectedPaths: () => ipcRenderer.invoke('paths:protected'),
   detectApps: () => ipcRenderer.invoke('apps:detect'),
   openIde: (targetPath: string, appId?: string) =>
     ipcRenderer.invoke('open:ide', targetPath, appId),

@@ -451,7 +451,10 @@ export function listWorkspaceLeftovers(worktreePath: string): string[] {
   if (!record) {
     throw new Error('找不到这个 worktree')
   }
-  if (record.members.length <= 1 || !existsSync(record.path)) {
+  if (
+    record.members.some((member) => samePath(member.checkoutPath, record.path)) ||
+    !existsSync(record.path)
+  ) {
     return []
   }
 
@@ -515,7 +518,10 @@ export async function removeWorkspaceMemberBranch(
 
 export function cleanupWorkspaceRoot(worktreePath: string, removeRoot: boolean): void {
   const record = getWorkspaceRecord(worktreePath)
-  if (record.members.length <= 1 || !existsSync(record.path)) {
+  if (
+    record.members.some((member) => samePath(member.checkoutPath, record.path)) ||
+    !existsSync(record.path)
+  ) {
     return
   }
   if (removeRoot) {
