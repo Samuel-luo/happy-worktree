@@ -1,5 +1,15 @@
 # happy-worktree
 
+## 0.6.0
+
+### Minor Changes
+
+- 535e417: feat: Add vue-i18n, settings page, and localize errors (a5c44db)
+
+### Patch Changes
+
+- 535e417: fix: Normalize quotes and semicolons in workspace module (f6ef25d)
+
 ## 0.5.0
 
 ### Minor Changes
