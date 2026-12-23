@@ -5,6 +5,7 @@ import { shell } from 'electron'
 import { withUserPath } from '../env.ts'
 import { getSettings } from '../store/config.ts'
 import { detectApps } from './detect.ts'
+import { t } from '../i18n.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -52,14 +53,14 @@ async function openWithCliOrApp(
 
   const executable = winExecutables.find((item) => existsSync(item))
   if (!executable) {
-    throw new Error(`未找到 ${macAppName}`)
+    throw new Error(t('errors.appNotFound', { name: macAppName }))
   }
   launchDetached(executable, [targetPath])
 }
 
 export async function openIde(targetPath: string, appId?: string): Promise<void> {
   if (!existsSync(targetPath)) {
-    throw new Error('目录不存在')
+    throw new Error(t('errors.dirMissing'))
   }
 
   const settings = getSettings()
@@ -75,14 +76,14 @@ export async function openIde(targetPath: string, appId?: string): Promise<void>
   if (ideId === 'custom') {
     const command = settings.customIdeCommand.trim()
     if (!command) {
-      throw new Error('请先在设置里填写自定义 IDE 命令')
+      throw new Error(t('errors.customIdeRequired'))
     }
     await run(command, [targetPath])
     return
   }
 
   if (ideId !== 'cursor' && ideId !== 'vscode') {
-    throw new Error('请先在设置里选择 IDE')
+    throw new Error(t('errors.ideRequired'))
   }
 
   if (ideId === 'vscode') {
@@ -115,7 +116,7 @@ async function openMacTerminal(appName: 'Terminal' | 'iTerm', targetPath: string
 
 async function openCustomApp(appPath: string, targetPath: string): Promise<void> {
   if (!existsSync(appPath)) {
-    throw new Error('应用不存在')
+    throw new Error(t('errors.appMissing'))
   }
 
   if (process.platform === 'darwin') {
@@ -128,7 +129,7 @@ async function openCustomApp(appPath: string, targetPath: string): Promise<void>
 
 export async function openTerminal(targetPath: string, appId?: string): Promise<void> {
   if (!existsSync(targetPath)) {
-    throw new Error('目录不存在')
+    throw new Error(t('errors.dirMissing'))
   }
 
   const settings = getSettings()
@@ -168,7 +169,7 @@ export async function openTerminal(targetPath: string, appId?: string): Promise<
 
 export async function revealPath(targetPath: string): Promise<void> {
   if (!existsSync(targetPath)) {
-    throw new Error('目录不存在')
+    throw new Error(t('errors.dirMissing'))
   }
   const error = await shell.openPath(targetPath)
   if (error) {

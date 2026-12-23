@@ -24,6 +24,7 @@ import {
   renameWorkspaceWorktree,
   suggestWorkspacePath
 } from './git/workspace.ts'
+import { listProtectedPaths } from './platform/dangerous-path.ts'
 import { detectApps } from './platform/detect.ts'
 import { openIde, openTerminal, revealPath } from './platform/open.ts'
 import {
@@ -34,9 +35,29 @@ import {
   setRepos,
   setSettings
 } from './store/config.ts'
+import { t } from './i18n.ts'
+import { setupAppMenu } from './menu.ts'
+import { closeSettingsWindow } from './settings-window.ts'
 
 function senderWindow(event: Electron.IpcMainInvokeEvent): BrowserWindow | undefined {
   return BrowserWindow.fromWebContents(event.sender) ?? undefined
+}
+
+function notifySettingsChanged(senderId: number): void {
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed() && window.webContents.id !== senderId) {
+      window.webContents.send('settings:changed')
+    }
+  }
+}
+
+async function loadPreviewDangerousWorktrees(): Promise<
+  typeof import('../shared/preview-dangerous-worktrees.ts') | null
+> {
+  if (!import.meta.env.DEV) {
+    return null
+  }
+  return import('../shared/preview-dangerous-worktrees.ts')
 }
 
 export function registerIpc(): void {
@@ -49,13 +70,13 @@ export function registerIpc(): void {
     const window = senderWindow(event)
     const result = window
       ? await dialog.showOpenDialog(window, {
-          title: '选择 Git 仓库',
-          message: '可多选仓库目录',
+          title: t('dialog.pickRepo'),
+          message: t('dialog.pickRepoMessage'),
           properties: ['openDirectory', 'multiSelections']
         })
       : await dialog.showOpenDialog({
-          title: '选择 Git 仓库',
-          message: '可多选仓库目录',
+          title: t('dialog.pickRepo'),
+          message: t('dialog.pickRepoMessage'),
           properties: ['openDirectory', 'multiSelections']
         })
 
@@ -72,7 +93,7 @@ export function registerIpc(): void {
       try {
         const repoPath = await resolveRepoRoot(selectedPath)
         if (next.some((repo) => repo.path === repoPath)) {
-          errors.push({ name: basename(repoPath), reason: '已经添加过了' })
+          errors.push({ name: basename(repoPath), reason: t('errors.alreadyAdded') })
           continue
         }
 
@@ -84,7 +105,7 @@ export function registerIpc(): void {
         next.push(record)
         added.push(record)
       } catch (error) {
-        const detail = error instanceof Error ? error.message : '添加失败'
+        const detail = error instanceof Error ? error.message : t('errors.addFailed')
         errors.push({ name: basename(selectedPath), reason: detail })
       }
     }
@@ -132,7 +153,7 @@ export function registerIpc(): void {
     const repoPath = await cloneRepo(payload.url, payload.parentDir, payload.name)
     const repos = getRepos()
     if (repos.some((repo) => repo.path === repoPath)) {
-      throw new Error('这个仓库已经添加过了')
+      throw new Error(t('errors.repoAlreadyAdded'))
     }
     const record = {
       path: repoPath,
@@ -159,11 +180,11 @@ export function registerIpc(): void {
   ipcMain.handle('groups:create', async (_event, name: string) => {
     const nextName = name.trim()
     if (!nextName) {
-      throw new Error('请填写分组名称')
+      throw new Error(t('errors.groupNameRequired'))
     }
     const groups = getGroups()
     if (groups.some((group) => group.name === nextName)) {
-      throw new Error('这个分组已经存在')
+      throw new Error(t('errors.groupExists'))
     }
     const group = { id: `group:${Date.now()}`, name: nextName }
     setGroups([...groups, group])
@@ -173,7 +194,7 @@ export function registerIpc(): void {
   ipcMain.handle('groups:rename', async (_event, groupId: string, name: string) => {
     const nextName = name.trim()
     if (!nextName) {
-      throw new Error('请填写分组名称')
+      throw new Error(t('errors.groupNameRequired'))
     }
     setGroups(
       getGroups().map((group) => (group.id === groupId ? { ...group, name: nextName } : group))
@@ -188,7 +209,9 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('worktrees:list', async () => {
-    return listWorkspaceWorktrees()
+    const worktrees = await listWorkspaceWorktrees()
+    const preview = await loadPreviewDangerousWorktrees()
+    return preview ? [...preview.previewDangerousWorktrees, ...worktrees] : worktrees
   })
 
   ipcMain.handle('worktrees:branches', async (_event, repoPath: string) => {
@@ -223,16 +246,28 @@ export function registerIpc(): void {
   })
 
   ipcMain.handle('worktrees:issues', async (_event, worktreePath: string) => {
+    const preview = await loadPreviewDangerousWorktrees()
+    if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+      return preview.previewDangerousIssues(worktreePath)
+    }
     return listWorkspaceIssues(worktreePath)
   })
 
   ipcMain.handle('worktrees:leftovers', async (_event, worktreePath: string) => {
+    const preview = await loadPreviewDangerousWorktrees()
+    if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+      return preview.previewDangerousLeftovers(worktreePath)
+    }
     return listWorkspaceLeftovers(worktreePath)
   })
 
   ipcMain.handle(
     'worktrees:removeMember',
     async (_event, worktreePath: string, checkoutPath: string, force: boolean) => {
+      const preview = await loadPreviewDangerousWorktrees()
+      if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+        return { branch: preview.previewDangerousMemberBranch(worktreePath, checkoutPath) }
+      }
       return removeWorkspaceMemberWorktree(worktreePath, checkoutPath, force)
     }
   )
@@ -240,6 +275,10 @@ export function registerIpc(): void {
   ipcMain.handle(
     'worktrees:removeMemberBranch',
     async (_event, worktreePath: string, checkoutPath: string, branch: string) => {
+      const preview = await loadPreviewDangerousWorktrees()
+      if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+        return
+      }
       await removeWorkspaceMemberBranch(worktreePath, checkoutPath, branch)
     }
   )
@@ -247,12 +286,27 @@ export function registerIpc(): void {
   ipcMain.handle(
     'worktrees:cleanupRoot',
     async (_event, worktreePath: string, removeRoot: boolean) => {
+      const preview = await loadPreviewDangerousWorktrees()
+      if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+        return
+      }
       cleanupWorkspaceRoot(worktreePath, removeRoot)
     }
   )
 
   ipcMain.handle('worktrees:forget', async (_event, worktreePath: string) => {
+    const preview = await loadPreviewDangerousWorktrees()
+    if (preview?.isPreviewDangerousWorktree(worktreePath)) {
+      return
+    }
     forgetWorkspaceWorktree(worktreePath)
+  })
+
+  ipcMain.handle('paths:protected', async () => {
+    return {
+      platform: process.platform,
+      paths: listProtectedPaths()
+    }
   })
 
   ipcMain.handle('apps:detect', async () => {
@@ -275,8 +329,25 @@ export function registerIpc(): void {
     return getSettings()
   })
 
-  ipcMain.handle('settings:set', async (_event, settings: Settings) => {
-    return setSettings(settings)
+  ipcMain.handle('settings:set', async (event, settings: Settings) => {
+    const previousLanguage = getSettings().language
+    const next = setSettings(settings, true)
+    if (next.language !== previousLanguage) {
+      setupAppMenu()
+    }
+    notifySettingsChanged(event.sender.id)
+    return next
+  })
+
+  ipcMain.handle('settings:setLanguage', async (event, language: Settings['language']) => {
+    const next = setSettings({ ...getSettings(), language }, true)
+    setupAppMenu()
+    notifySettingsChanged(event.sender.id)
+    return next
+  })
+
+  ipcMain.handle('settings:close', () => {
+    closeSettingsWindow()
   })
 
   ipcMain.handle('apps:pick', async (event) => {
@@ -287,12 +358,12 @@ export function registerIpc(): void {
         : [{ name: 'Applications', extensions: ['exe'] }]
     const result = window
       ? await dialog.showOpenDialog(window, {
-          title: '选择应用',
+          title: t('dialog.pickApp'),
           properties: ['openFile'],
           filters
         })
       : await dialog.showOpenDialog({
-          title: '选择应用',
+          title: t('dialog.pickApp'),
           properties: ['openFile'],
           filters
         })
@@ -313,11 +384,11 @@ export function registerIpc(): void {
     const window = senderWindow(event)
     const result = window
       ? await dialog.showOpenDialog(window, {
-          title: '选择目录',
+          title: t('dialog.pickDirectory'),
           properties: ['openDirectory', 'createDirectory']
         })
       : await dialog.showOpenDialog({
-          title: '选择目录',
+          title: t('dialog.pickDirectory'),
           properties: ['openDirectory', 'createDirectory']
         })
 

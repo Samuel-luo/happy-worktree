@@ -2,6 +2,7 @@ import { join, resolve } from 'path'
 import { existsSync } from 'fs'
 import type { RepoView, RepoRecord } from '../../shared/types.ts'
 import { runGit, runGitAllowFail } from './exec.ts'
+import { t } from '../i18n.ts'
 
 function samePath(left: string, right: string): boolean {
   const a = resolve(left)
@@ -12,7 +13,7 @@ function samePath(left: string, right: string): boolean {
 export async function resolveRepoRoot(selectedPath: string): Promise<string> {
   const inside = await runGitAllowFail(selectedPath, ['rev-parse', '--is-inside-work-tree'])
   if (inside !== 'true') {
-    throw new Error('所选目录不是 Git 工作区')
+    throw new Error(t('errors.notGitRepo'))
   }
 
   const toplevel = await runGit(selectedPath, ['rev-parse', '--show-toplevel'])
@@ -23,7 +24,7 @@ export async function resolveRepoRoot(selectedPath: string): Promise<string> {
     ?.slice('worktree '.length)
 
   if (!mainPath || !samePath(toplevel, mainPath)) {
-    throw new Error('只能添加主 worktree 的仓库')
+    throw new Error(t('errors.onlyMainWorktree'))
   }
 
   return toplevel
@@ -42,18 +43,18 @@ export async function cloneRepo(url: string, parentDir: string, name: string): P
   const remote = url.trim()
   const folder = name.trim()
   if (!remote) {
-    throw new Error('请填写远程地址')
+    throw new Error(t('errors.remoteRequired'))
   }
   if (!folder) {
-    throw new Error('请填写仓库名称')
+    throw new Error(t('errors.repoNameRequired'))
   }
   if (!existsSync(parentDir)) {
-    throw new Error('保存目录不存在')
+    throw new Error(t('errors.saveDirMissing'))
   }
 
   const target = join(parentDir, folder)
   if (existsSync(target)) {
-    throw new Error('目标目录已存在')
+    throw new Error(t('errors.targetExists'))
   }
 
   await runGit(parentDir, ['clone', remote, folder])
@@ -75,6 +76,6 @@ export async function readRepoView(record: RepoRecord): Promise<RepoView> {
 export async function assertBranchName(repoPath: string, branch: string): Promise<void> {
   const valid = await runGitAllowFail(repoPath, ['check-ref-format', '--branch', branch])
   if (valid === null) {
-    throw new Error(`分支名不合法：${branch}`)
+    throw new Error(t('errors.invalidBranch', { branch }))
   }
 }

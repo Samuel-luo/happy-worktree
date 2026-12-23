@@ -1,3 +1,5 @@
+import type { AppLanguage } from './locale.ts'
+
 export type PathMode = 'sibling' | 'root'
 
 export type RepoGroup = {
@@ -68,10 +70,12 @@ export type WorktreeMemberView = WorktreeMemberRecord & {
   shortHead: string
 }
 
+export type WorktreeIssueReason = 'dirty' | 'missing'
+
 export type WorktreeIssue = {
   name: string
   path: string
-  reason: string
+  reason: WorktreeIssueReason
 }
 
 export type WorktreeView = {
@@ -121,6 +125,7 @@ export type Settings = {
   customTerminals: CustomApp[]
   pathMode: PathMode
   worktreeRoot: string
+  language: AppLanguage
 }
 
 export type WorktreeSource = 'local' | 'remote' | 'new'

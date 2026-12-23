@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { darkTheme, zhCN, type GlobalThemeOverrides } from 'naive-ui'
+import { darkTheme, type GlobalThemeOverrides } from 'naive-ui'
+import { useI18n } from 'vue-i18n'
 import type { UpdateState } from '../../shared/update.ts'
+import { naiveDateLocale, naiveLocale } from './i18n.ts'
+
+const { t } = useI18n()
 
 const themeOverrides: GlobalThemeOverrides = {
   common: {
@@ -17,7 +21,7 @@ const state = ref<UpdateState>({
   currentVersion: '',
   version: '',
   percent: 0,
-  message: '正在检查更新…',
+  message: '',
   manual: true
 })
 
@@ -27,10 +31,15 @@ const showProgress = computed(() =>
 const canConfirm = computed(() =>
   ['available', 'downloading', 'extracting', 'downloaded'].includes(state.value.phase)
 )
-const confirmText = computed(() => (state.value.phase === 'downloaded' ? '安装并重启' : '更新'))
-const cancelText = computed(() =>
-  ['not-available', 'error', 'unsupported'].includes(state.value.phase) ? '关闭' : '取消'
+const confirmText = computed(() =>
+  state.value.phase === 'downloaded' ? t('update.installRestart') : t('update.update')
 )
+const cancelText = computed(() =>
+  ['not-available', 'error', 'unsupported'].includes(state.value.phase)
+    ? t('common.close')
+    : t('common.cancel')
+)
+const statusText = computed(() => state.value.message || t('update.checking'))
 
 function applyState(next: UpdateState): void {
   state.value = next
@@ -57,11 +66,18 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <n-config-provider :theme="darkTheme" :theme-overrides="themeOverrides" :locale="zhCN">
+  <n-config-provider
+    :theme="darkTheme"
+    :theme-overrides="themeOverrides"
+    :locale="naiveLocale"
+    :date-locale="naiveDateLocale"
+  >
     <main class="panel">
-      <h1>检查更新</h1>
-      <p class="status">{{ state.message }}</p>
-      <p v-if="state.currentVersion" class="meta">当前版本 {{ state.currentVersion }}</p>
+      <h1>{{ t('update.title') }}</h1>
+      <p class="status">{{ statusText }}</p>
+      <p v-if="state.currentVersion" class="meta">
+        {{ t('update.currentVersion', { version: state.currentVersion }) }}
+      </p>
       <n-progress
         v-if="showProgress"
         type="line"

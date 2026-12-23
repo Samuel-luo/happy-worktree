@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, h, nextTick, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { SelectGroupOption, SelectOption } from 'naive-ui'
 import type {
   BranchInfo,
@@ -7,7 +8,7 @@ import type {
   WorktreeSharedConfig,
   WorktreeSource
 } from '../../../shared/types.ts'
-import { confirmDialog, message } from '../feedback.ts'
+import { confirmDialog, errorMessage, message } from '../feedback.ts'
 import { useWorkspaceStore } from '../stores/workspace.ts'
 
 type MemberForm = {
@@ -30,6 +31,7 @@ const emit = defineEmits<{
   manageRepos: []
 }>()
 
+const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const loading = ref(false)
 const submitting = ref(false)
@@ -69,7 +71,7 @@ const groupedRepos = computed(() => {
   const ungrouped = workspace.repos.filter(
     (repo) => !repo.groupId || !workspace.groups.some((group) => group.id === repo.groupId)
   )
-  return [{ id: '', name: '未分组', repos: ungrouped }, ...sections].filter(
+  return [{ id: '', name: t('common.ungrouped'), repos: ungrouped }, ...sections].filter(
     (section) => section.repos.length > 0
   )
 })
@@ -174,12 +176,18 @@ function buildSharedConfig(): WorktreeSharedConfig {
 
 function memberSummary(member: MemberForm): string {
   if (member.source === 'local') {
-    return member.branch ? `本地分支 ${member.branch}` : '未选择本地分支'
+    return member.branch
+      ? t('worktree.localSummary', { branch: member.branch })
+      : t('worktree.localSummaryEmpty')
   }
   if (member.source === 'remote') {
-    return member.branch ? `远程分支 ${member.branch}` : '未选择远程分支'
+    return member.branch
+      ? t('worktree.remoteSummary', { branch: member.branch })
+      : t('worktree.remoteSummaryEmpty')
   }
-  return member.branch ? `新建分支 ${member.branch}（起点 ${member.startPoint}）` : '未填写分支名'
+  return member.branch
+    ? t('worktree.newSummary', { branch: member.branch, start: member.startPoint })
+    : t('worktree.newSummaryEmpty')
 }
 
 function groupRepoPaths(groupKey: string): string[] {
@@ -205,13 +213,6 @@ function toggleGroupRepos(groupKey: string): void {
     return
   }
   selectedRepos.value = [...new Set([...selectedRepos.value, ...paths])]
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
 }
 
 function close(): void {
@@ -278,14 +279,14 @@ function occupied(member: MemberForm): string | null {
 
 function localBranchOptions(member: MemberForm): Array<{ label: string; value: string }> {
   return localBranches(member).map((branch) => ({
-    label: branch.usedBy ? `${branch.name}（已占用）` : branch.name,
+    label: branch.usedBy ? t('worktree.occupiedLabel', { name: branch.name }) : branch.name,
     value: branch.name
   }))
 }
 
 function remoteBranchOptions(member: MemberForm): Array<{ label: string; value: string }> {
   return remoteBranches(member).map((branch) => ({
-    label: branch.usedBy ? `${branch.name}（已占用）` : branch.name,
+    label: branch.usedBy ? t('worktree.occupiedLabel', { name: branch.name }) : branch.name,
     value: branch.name
   }))
 }
@@ -323,16 +324,16 @@ function branchUsedBy(kind: 'local' | 'remote', name: string): string | null {
       return `${repoName}`
     })
     .filter((item): item is string => Boolean(item))
-  return used.length > 0 ? used.join('、') : null
+  return used.length > 0 ? used.join(t('common.listJoin')) : null
 }
 
 function sharedLocalBranchOptions(): Array<{ label: string; value: string }> {
   return [
-    { label: '各仓库主分支', value: 'DEFAULT' },
+    { label: t('worktree.defaultBranches'), value: 'DEFAULT' },
     ...commonBranches('local').map((branch) => {
       const usedBy = branchUsedBy('local', branch.name)
       return {
-        label: usedBy ? `${branch.name}（已占用）` : branch.name,
+        label: usedBy ? t('worktree.occupiedLabel', { name: branch.name }) : branch.name,
         value: branch.name
       }
     })
@@ -343,7 +344,7 @@ function sharedRemoteBranchOptions(): Array<{ label: string; value: string }> {
   return commonBranches('remote').map((branch) => {
     const usedBy = branchUsedBy('remote', branch.name)
     return {
-      label: usedBy ? `${branch.name}（已占用）` : branch.name,
+      label: usedBy ? t('worktree.occupiedLabel', { name: branch.name }) : branch.name,
       value: branch.name
     }
   })
@@ -351,7 +352,7 @@ function sharedRemoteBranchOptions(): Array<{ label: string; value: string }> {
 
 function sharedStartPointOptions(): Array<{ label: string; value: string }> {
   return [
-    { label: '各仓库主分支', value: 'DEFAULT' },
+    { label: t('worktree.defaultBranches'), value: 'DEFAULT' },
     { label: 'HEAD', value: 'HEAD' },
     ...commonBranches('local').map((branch) => ({ label: branch.name, value: branch.name }))
   ]
@@ -408,10 +409,10 @@ async function syncSharedToMembers(): Promise<void> {
 
   sharedSyncing.value = true
   const choice = await confirmDialog({
-    title: '同步统一配置',
-    content: '部分仓库已经单独修改。请选择如何同步这次统一配置。',
-    positiveText: '覆盖',
-    negativeText: '不覆盖'
+    title: t('worktree.syncTitle'),
+    content: t('worktree.syncContent'),
+    positiveText: t('worktree.overwrite'),
+    negativeText: t('worktree.keepCustom')
   })
   sharedSyncing.value = false
 
@@ -516,7 +517,7 @@ async function submit(): Promise<void> {
   if (!importing.value) {
     const blocked = members.value.find((member) => occupied(member))
     if (blocked) {
-      message.error(`这个分支已在 ${occupied(blocked)} 中使用`)
+      message.error(t('worktree.branchInUse', { path: occupied(blocked) ?? '' }))
       return
     }
   } else {
@@ -536,11 +537,11 @@ async function submit(): Promise<void> {
             .pop() ?? repoPath
       )
       const choice = await confirmDialog({
-        title: '补充基础仓库',
-        content: '当前仓库列表里没有以下仓库。是否自动补充到仓库列表？',
-        items: names.map((name) => `仓库：${name}`),
-        positiveText: '补充',
-        negativeText: '不补充'
+        title: t('worktree.fillMissingTitle'),
+        content: t('worktree.fillMissingContent'),
+        items: names.map((name) => t('worktree.repoItem', { name })),
+        positiveText: t('worktree.fill'),
+        negativeText: t('worktree.skipFill')
       })
       if (choice === null) {
         return
@@ -573,7 +574,7 @@ async function submit(): Promise<void> {
       existing: importing.value,
       sharedConfig: importing.value ? undefined : buildSharedConfig()
     })
-    message.success(importing.value ? 'worktree 已添加' : 'worktree 已创建')
+    message.success(importing.value ? t('worktree.added') : t('worktree.created'))
     emit('created', created.path)
   } catch (error) {
     message.error(errorMessage(error))
@@ -679,31 +680,31 @@ watch(
   <n-modal
     :show="modelValue"
     preset="card"
-    title="新建 worktree"
+    :title="t('worktree.createTitle')"
     style="width: 640px"
     :mask-closable="false"
     @update:show="(show: boolean) => !show && close()"
   >
     <n-tabs v-model:value="tab" type="segment" size="small">
-      <n-tab name="create">新建</n-tab>
-      <n-tab name="existing">添加已有</n-tab>
+      <n-tab name="create">{{ t('worktree.createTab') }}</n-tab>
+      <n-tab name="existing">{{ t('worktree.existingTab') }}</n-tab>
     </n-tabs>
     <n-spin :show="loading">
       <n-form label-placement="top">
-        <n-form-item label="名称">
-          <n-input v-model:value="form.name" placeholder="例如 feature-login" />
+        <n-form-item :label="t('worktree.name')">
+          <n-input v-model:value="form.name" :placeholder="t('worktree.namePlaceholder')" />
         </n-form-item>
 
-        <n-form-item label="目录">
+        <n-form-item :label="t('worktree.directory')">
           <div class="path-row">
             <n-input v-model:value="form.targetPath" @update:value="pathTouched = true" />
-            <n-button @click="pickDirectory">选择</n-button>
+            <n-button @click="pickDirectory">{{ t('common.select') }}</n-button>
           </div>
         </n-form-item>
 
-        <n-form-item v-if="importing" label="已有仓库">
+        <n-form-item v-if="importing" :label="t('worktree.existingRepos')">
           <div v-if="existingMembers.length === 0" class="hint">
-            选择目录后会识别其中的 Git worktree。
+            {{ t('worktree.inspectHint') }}
           </div>
           <div v-else class="repos">
             <div v-for="member in existingMembers" :key="member.checkoutPath" class="member">
@@ -713,23 +714,25 @@ watch(
           </div>
         </n-form-item>
 
-        <n-form-item v-else label="基础仓库">
+        <n-form-item v-else :label="t('worktree.baseRepos')">
           <div v-if="workspace.repos.length === 0" class="hint">
-            先添加基础仓库，再创建 worktree。
-            <n-button text type="primary" @click="emit('manageRepos')">去添加</n-button>
+            {{ t('worktree.needRepos') }}
+            <n-button text type="primary" @click="emit('manageRepos')">{{
+              t('worktree.goAdd')
+            }}</n-button>
           </div>
           <n-select
             v-else
             v-model:value="selectedRepos"
             multiple
             filterable
-            placeholder="选择基础仓库"
+            :placeholder="t('worktree.selectBaseRepos')"
             :options="repoOptions"
             :to="true"
           />
         </n-form-item>
 
-        <n-form-item v-if="!importing && members.length > 0" label="仓库配置">
+        <n-form-item v-if="!importing && members.length > 0" :label="t('worktree.repoConfig')">
           <div class="config-summary">
             <div class="config-summary-head">
               <div class="config-summary-status">
@@ -738,16 +741,18 @@ watch(
                   size="small"
                   :bordered="false"
                 >
-                  {{ configConfirmed ? '已配置' : '未配置' }}
+                  {{ configConfirmed ? t('worktree.configured') : t('worktree.unconfigured') }}
                 </n-tag>
-                <span class="hint">已选 {{ members.length }} 个仓库</span>
+                <span class="hint">{{
+                  t('worktree.selectedCount', { count: members.length })
+                }}</span>
               </div>
               <n-button
                 :type="configConfirmed ? 'default' : 'primary'"
                 :disabled="loading"
                 @click="openConfig"
               >
-                {{ configConfirmed ? '修改配置' : '去配置' }}
+                {{ configConfirmed ? t('worktree.editConfig') : t('worktree.goConfig') }}
               </n-button>
             </div>
             <div v-if="configConfirmed" class="config-summary-list">
@@ -765,9 +770,9 @@ watch(
 
     <template #footer>
       <div class="footer">
-        <n-button @click="close">取消</n-button>
+        <n-button @click="close">{{ t('common.cancel') }}</n-button>
         <n-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submit">
-          {{ importing ? '添加' : '创建' }}
+          {{ importing ? t('common.add') : t('common.create') }}
         </n-button>
       </div>
     </template>
@@ -776,44 +781,44 @@ watch(
   <n-modal
     :show="showConfig"
     preset="card"
-    title="配置仓库"
+    :title="t('worktree.configTitle')"
     style="width: 640px"
     :mask-closable="false"
     @update:show="(show: boolean) => !show && showConfig && cancelConfig()"
   >
     <n-form label-placement="top">
       <section v-if="members.length > 1" class="member">
-        <div class="member-title">统一配置</div>
-        <n-form-item label="分支来源">
+        <div class="member-title">{{ t('worktree.sharedConfig') }}</div>
+        <n-form-item :label="t('worktree.branchSource')">
           <n-radio-group v-model:value="shared.source">
-            <n-radio-button value="new">新建分支</n-radio-button>
-            <n-radio-button value="local">本地分支</n-radio-button>
-            <n-radio-button value="remote">远程分支</n-radio-button>
+            <n-radio-button value="new">{{ t('worktree.newBranch') }}</n-radio-button>
+            <n-radio-button value="local">{{ t('worktree.localBranch') }}</n-radio-button>
+            <n-radio-button value="remote">{{ t('worktree.remoteBranch') }}</n-radio-button>
           </n-radio-group>
         </n-form-item>
-        <n-form-item v-if="shared.source === 'local'" label="本地分支">
+        <n-form-item v-if="shared.source === 'local'" :label="t('worktree.localBranch')">
           <n-select
             v-model:value="shared.branch"
             filterable
-            placeholder="选择本地分支"
+            :placeholder="t('worktree.selectLocalBranch')"
             :options="sharedLocalBranchOptions()"
             :to="true"
           />
         </n-form-item>
-        <n-form-item v-if="shared.source === 'remote'" label="远程分支">
+        <n-form-item v-if="shared.source === 'remote'" :label="t('worktree.remoteBranch')">
           <n-select
             :value="shared.remoteBranch"
             filterable
-            placeholder="选择远程分支"
+            :placeholder="t('worktree.selectRemoteBranch')"
             :options="sharedRemoteBranchOptions()"
             :to="true"
             @update:value="onRemoteChange"
           />
         </n-form-item>
-        <n-form-item v-if="shared.source !== 'local'" label="分支名">
-          <n-input v-model:value="shared.branch" placeholder="例如 feature/login" />
+        <n-form-item v-if="shared.source !== 'local'" :label="t('worktree.branchName')">
+          <n-input v-model:value="shared.branch" :placeholder="t('worktree.branchPlaceholder')" />
         </n-form-item>
-        <n-form-item v-if="shared.source === 'new'" label="起点">
+        <n-form-item v-if="shared.source === 'new'" :label="t('worktree.startPoint')">
           <n-select
             v-model:value="shared.startPoint"
             filterable
@@ -827,44 +832,44 @@ watch(
         <div class="member-title">
           {{ workspace.repos.find((repo) => repo.path === member.repoPath)?.name }}
         </div>
-        <n-form-item label="分支来源">
+        <n-form-item :label="t('worktree.branchSource')">
           <n-radio-group
             v-model:value="member.source"
             @update:value="() => markCustomized(member.repoPath)"
           >
-            <n-radio-button value="new">新建分支</n-radio-button>
-            <n-radio-button value="local">本地分支</n-radio-button>
-            <n-radio-button value="remote">远程分支</n-radio-button>
+            <n-radio-button value="new">{{ t('worktree.newBranch') }}</n-radio-button>
+            <n-radio-button value="local">{{ t('worktree.localBranch') }}</n-radio-button>
+            <n-radio-button value="remote">{{ t('worktree.remoteBranch') }}</n-radio-button>
           </n-radio-group>
         </n-form-item>
-        <n-form-item v-if="member.source === 'local'" label="本地分支">
+        <n-form-item v-if="member.source === 'local'" :label="t('worktree.localBranch')">
           <n-select
             v-model:value="member.branch"
             filterable
-            placeholder="选择本地分支"
+            :placeholder="t('worktree.selectLocalBranch')"
             :options="localBranchOptions(member)"
             :to="true"
             @update:value="() => markCustomized(member.repoPath)"
           />
         </n-form-item>
-        <n-form-item v-if="member.source === 'remote'" label="远程分支">
+        <n-form-item v-if="member.source === 'remote'" :label="t('worktree.remoteBranch')">
           <n-select
             :value="member.remoteBranch"
             filterable
-            placeholder="选择远程分支"
+            :placeholder="t('worktree.selectRemoteBranch')"
             :options="remoteBranchOptions(member)"
             :to="true"
             @update:value="(value: string) => onMemberRemoteChange(member, value)"
           />
         </n-form-item>
-        <n-form-item v-if="member.source !== 'local'" label="分支名">
+        <n-form-item v-if="member.source !== 'local'" :label="t('worktree.branchName')">
           <n-input
             v-model:value="member.branch"
-            placeholder="例如 feature/login"
+            :placeholder="t('worktree.branchPlaceholder')"
             @update:value="() => markCustomized(member.repoPath)"
           />
         </n-form-item>
-        <n-form-item v-if="member.source === 'new'" label="起点">
+        <n-form-item v-if="member.source === 'new'" :label="t('worktree.startPoint')">
           <n-select
             v-model:value="member.startPoint"
             filterable
@@ -873,16 +878,18 @@ watch(
             @update:value="() => markCustomized(member.repoPath)"
           />
         </n-form-item>
-        <p v-if="occupied(member)" class="warn">这个分支已在 {{ occupied(member) }} 中使用</p>
+        <p v-if="occupied(member)" class="warn">
+          {{ t('worktree.branchInUse', { path: occupied(member) }) }}
+        </p>
       </section>
     </n-form>
 
     <template #footer>
       <div class="footer">
-        <n-button @click="cancelConfig">取消</n-button>
-        <n-button type="primary" :disabled="!canConfirmConfig" @click="confirmConfig"
-          >确定</n-button
-        >
+        <n-button @click="cancelConfig">{{ t('common.cancel') }}</n-button>
+        <n-button type="primary" :disabled="!canConfirmConfig" @click="confirmConfig">{{
+          t('common.confirm')
+        }}</n-button>
       </div>
     </template>
   </n-modal>

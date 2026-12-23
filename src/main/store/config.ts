@@ -2,15 +2,21 @@ import { join } from 'path'
 import { app } from 'electron'
 import Store from 'electron-store'
 import type { RepoGroup, RepoRecord, Settings, WorktreeRecord } from '../../shared/types.ts'
+import { isAppLanguage } from '../../shared/locale.ts'
+import { detectLanguage } from '../locale.ts'
+
+type StoredSettings = Omit<Settings, 'language'> & {
+  language?: Settings['language']
+}
 
 type Schema = {
   repos: RepoRecord[]
   groups: RepoGroup[]
   worktrees: WorktreeRecord[]
-  settings: Settings
+  settings: StoredSettings
 }
 
-export const defaultSettings: Settings = {
+export const defaultSettings: StoredSettings = {
   defaultIde: 'cursor',
   customIdeCommand: '',
   defaultTerminal: process.platform === 'win32' ? 'windows-terminal' : 'terminal',
@@ -61,17 +67,26 @@ export function getSettings(): Settings {
     ...defaultSettings,
     ...stored,
     customIdes: stored.customIdes ?? [],
-    customTerminals: stored.customTerminals ?? []
+    customTerminals: stored.customTerminals ?? [],
+    language: isAppLanguage(stored.language) ? stored.language : detectLanguage()
   }
 }
 
-export function setSettings(settings: Settings): Settings {
-  const next = {
+export function setSettings(settings: Settings, persistLanguage = false): Settings {
+  const stored = store.get('settings')
+  const next: StoredSettings = {
     ...defaultSettings,
     ...settings,
     customIdes: settings.customIdes ?? [],
     customTerminals: settings.customTerminals ?? []
   }
+  if (persistLanguage && isAppLanguage(settings.language)) {
+    next.language = settings.language
+  } else if (isAppLanguage(stored.language)) {
+    next.language = stored.language
+  } else {
+    delete next.language
+  }
   store.set('settings', next)
-  return next
+  return getSettings()
 }

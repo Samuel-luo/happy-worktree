@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { CreateOutline } from '@vicons/ionicons5'
 import AddWorktreeMembersDialog from './AddWorktreeMembersDialog.vue'
+import DangerousPath from './DangerousPath.vue'
 import DeleteWorktreeDialog from './DeleteWorktreeDialog.vue'
-import { confirmDialog, message } from '../feedback.ts'
+import { confirmDialog, errorMessage, message } from '../feedback.ts'
 import { useSettingsStore } from '../stores/settings.ts'
 import { useWorkspaceStore } from '../stores/workspace.ts'
 import type { WorktreeView } from '../../../shared/types.ts'
@@ -12,10 +14,7 @@ const props = defineProps<{
   mode: 'worktree' | 'repo'
 }>()
 
-const emit = defineEmits<{
-  openSettings: []
-}>()
-
+const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const settings = useSettingsStore()
 const renaming = ref(false)
@@ -35,12 +34,24 @@ const deletingSelected = computed(
 const worktreeLocked = computed(
   () => Boolean(workspace.selectedWorktree?.missing) || deletingSelected.value
 )
-const deleteHintItems = computed(() => {
-  const items = ['删除各仓库的 Git worktree', '删除对应本地分支']
-  if ((workspace.selectedWorktree?.members.length ?? 0) > 1) {
-    items.push('处理 worktree 目录：目录为空则删除，有残留文件时会询问是否强制删除')
+const rootMember = computed(() => {
+  const worktree = workspace.selectedWorktree
+  if (!worktree) {
+    return null
   }
-  items.push('从列表移除记录')
+  return worktree.members.find((member) => member.checkoutPath === worktree.path) ?? null
+})
+const deleteHintItems = computed(() => {
+  const items = [t('panel.deleteGitWorktrees'), t('panel.deleteLocalBranches')]
+  if (
+    workspace.selectedWorktree &&
+    !workspace.selectedWorktree.members.some(
+      (member) => member.checkoutPath === workspace.selectedWorktree?.path
+    )
+  ) {
+    items.push(t('panel.handleWorktreeDir'))
+  }
+  items.push(t('panel.forgetRecord'))
   return items
 })
 
@@ -50,7 +61,7 @@ const defaultIdeName = computed(
 const defaultTerminalName = computed(
   () =>
     settings.apps.terminals.find((item) => item.id === settings.settings.defaultTerminal)?.name ??
-    '终端'
+    t('common.terminal')
 )
 const otherIdeOptions = computed(() =>
   settings.apps.ides
@@ -63,15 +74,12 @@ const otherTerminalOptions = computed(() =>
     .map((item) => ({ label: item.name, key: item.id }))
 )
 const groupOptions = computed(() => [
-  { label: '未分组', value: '' },
+  { label: t('common.ungrouped'), value: '' },
   ...workspace.groups.map((group) => ({ label: group.name, value: group.id }))
 ])
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
+function confirmPathLabel(path: string, worktreePath: string): string {
+  return path === worktreePath ? t('panel.worktreePathLabel', { path }) : path
 }
 
 async function changeRepoGroup(groupId: string): Promise<void> {
@@ -176,22 +184,51 @@ async function removeWorktree(): Promise<void> {
       openDeleteProgress()
       return
     }
-    message.error('已有 worktree 正在删除')
+    message.error(t('panel.deletingOther'))
     return
   }
 
   try {
     const issues = worktree.missing ? [] : await window.api.listWorktreeIssues(worktree.path)
-    const dirty = issues.some((issue) => issue.reason === '有未提交改动')
-    if (issues.length > 0) {
+    const dirty = issues.some((issue) => issue.reason === 'dirty')
+    const dangerousPaths = [
+      worktree.path,
+      ...worktree.members.map((member) => member.checkoutPath)
+    ].filter(
+      (path, index, paths) => workspace.isDangerousPath(path) && paths.indexOf(path) === index
+    )
+    if (issues.length > 0 || dangerousPaths.length > 0) {
+      const warnings: Array<{
+        title: string
+        details: Array<{ text: string; danger: boolean }>
+      }> = (['dirty', 'missing'] as const).flatMap((reason) => {
+        const grouped = issues.filter((issue) => issue.reason === reason)
+        if (grouped.length === 0) {
+          return []
+        }
+        return [
+          {
+            title: t(`issues.${reason}`),
+            details: grouped.map((issue) => ({
+              text: confirmPathLabel(issue.path, worktree.path),
+              danger: workspace.isDangerousPath(issue.path)
+            }))
+          }
+        ]
+      })
+      if (dangerousPaths.length > 0) {
+        warnings.push({
+          title: t('panel.dangerousPath'),
+          details: dangerousPaths.map((path) => ({
+            text: confirmPathLabel(path, worktree.path),
+            danger: true
+          }))
+        })
+      }
       const confirmed = await confirmDialog({
-        title: `删除 ${worktree.name}`,
-        content: '以下仓库存在异常，请确认后再删除：',
-        warnings: issues.map((issue) => ({
-          title: `${issue.name}：${issue.reason}`,
-          details: [issue.path]
-        })),
-        positiveText: dirty ? '强制删除' : '删除',
+        title: t('panel.deleteTitle', { name: worktree.name }),
+        warnings,
+        positiveText: dirty ? t('common.forceDelete') : t('common.delete'),
         danger: true
       })
       if (!confirmed) {
@@ -263,14 +300,16 @@ watch(deletingSelected, (locked) => {
           :disabled="!canSaveRename"
           @click="saveRename"
         >
-          保存
+          {{ t('common.save') }}
         </n-button>
-        <n-button v-if="renaming" size="small" @click="renaming = false">取消</n-button>
+        <n-button v-if="renaming" size="small" @click="renaming = false">{{
+          t('common.cancel')
+        }}</n-button>
         <button
           v-else
           class="rename"
           type="button"
-          aria-label="重命名"
+          :aria-label="t('common.rename')"
           :disabled="deletingSelected"
           @click="startRename"
         >
@@ -278,35 +317,34 @@ watch(deletingSelected, (locked) => {
         </button>
       </div>
       <div class="header-actions">
-        <n-button :disabled="deletingSelected" @click="refresh">刷新</n-button>
-        <n-button @click="emit('openSettings')">设置</n-button>
+        <n-button :disabled="deletingSelected" @click="refresh">{{ t('common.refresh') }}</n-button>
       </div>
     </header>
 
     <section v-if="props.mode === 'repo' && workspace.selectedRepo" class="content">
       <div class="info-block">
         <div class="info-row">
-          <span class="label">路径</span>
+          <span class="label">{{ t('common.path') }}</span>
           <span class="info-path">{{ workspace.selectedRepo.path }}</span>
         </div>
         <div class="info-row">
-          <span class="label">分支</span>
+          <span class="label">{{ t('common.branch') }}</span>
           <span>{{
-            workspace.selectedRepo.missing ? '路径不存在' : workspace.selectedRepo.branch
+            workspace.selectedRepo.missing ? t('common.pathMissing') : workspace.selectedRepo.branch
           }}</span>
         </div>
         <div class="info-row">
-          <span class="label">状态</span>
+          <span class="label">{{ t('common.status') }}</span>
           <span>{{
             workspace.selectedRepo.missing
-              ? '路径不存在'
+              ? t('common.pathMissing')
               : workspace.selectedRepo.dirty
-                ? '有改动'
-                : '干净'
+                ? t('common.dirty')
+                : t('common.clean')
           }}</span>
         </div>
         <div class="info-row">
-          <span class="label">分组</span>
+          <span class="label">{{ t('common.group') }}</span>
           <n-select
             :value="workspace.selectedRepo.groupId ?? ''"
             :options="groupOptions"
@@ -356,7 +394,7 @@ watch(deletingSelected, (locked) => {
           :disabled="workspace.selectedRepo.missing"
           @click="reveal(workspace.selectedRepo.path)"
         >
-          显示目录
+          {{ t('common.reveal') }}
         </n-button>
       </div>
     </section>
@@ -364,12 +402,29 @@ watch(deletingSelected, (locked) => {
     <section v-else-if="props.mode === 'worktree' && workspace.selectedWorktree" class="content">
       <div class="info-block">
         <div class="info-row">
-          <span class="label">路径</span>
-          <span class="info-path">{{ workspace.selectedWorktree.path }}</span>
+          <span class="label">{{ t('common.path') }}</span>
+          <span class="info-path">
+            <DangerousPath
+              :text="workspace.selectedWorktree.path"
+              :dangerous="workspace.isDangerousPath(workspace.selectedWorktree.path)"
+            />
+          </span>
         </div>
-        <div class="info-row">
-          <span class="label">仓库</span>
-          <span>{{ workspace.selectedWorktree.members.length }} 个</span>
+        <div v-if="rootMember" class="info-row">
+          <span class="label">{{ t('common.repo') }}</span>
+          <div class="title root-member">
+            <span>{{ rootMember.repoName }}</span>
+            <span class="tag">{{ rootMember.branch }}</span>
+            <span v-if="rootMember.dirty" class="tag warn">{{ t('common.dirty') }}</span>
+            <span v-if="rootMember.missing" class="tag warn">{{ t('common.missingDir') }}</span>
+            <span class="meta">{{ rootMember.shortHead }}</span>
+          </div>
+        </div>
+        <div v-else class="info-row">
+          <span class="label">{{ t('common.repo') }}</span>
+          <span>{{
+            t('panel.repoCount', { count: workspace.selectedWorktree.members.length })
+          }}</span>
         </div>
       </div>
 
@@ -412,9 +467,11 @@ watch(deletingSelected, (locked) => {
           </n-dropdown>
         </n-button-group>
         <n-button :disabled="worktreeLocked" @click="reveal(workspace.selectedWorktree.path)">
-          显示目录
+          {{ t('common.reveal') }}
         </n-button>
-        <n-button :disabled="worktreeLocked" @click="addingMembers = true">添加仓库</n-button>
+        <n-button :disabled="worktreeLocked" @click="addingMembers = true">{{
+          t('panel.addRepo')
+        }}</n-button>
         <n-tooltip :disabled="deletingSelected" trigger="hover">
           <template #trigger>
             <n-button
@@ -424,11 +481,11 @@ watch(deletingSelected, (locked) => {
               <template v-if="deletingSelected && !deleteFinished" #icon>
                 <n-spin :size="14" stroke="#fff" />
               </template>
-              {{ deletingSelected ? '查看删除进度' : '删除' }}
+              {{ deletingSelected ? t('panel.viewDeleteProgress') : t('common.delete') }}
             </n-button>
           </template>
           <div class="delete-hint">
-            <div>删除会执行：</div>
+            <div>{{ t('panel.deleteWill') }}</div>
             <ul>
               <li v-for="item in deleteHintItems" :key="item">{{ item }}</li>
             </ul>
@@ -436,7 +493,7 @@ watch(deletingSelected, (locked) => {
         </n-tooltip>
       </div>
 
-      <div class="list">
+      <div v-if="!rootMember" class="list">
         <article
           v-for="member in workspace.selectedWorktree.members"
           :key="member.checkoutPath"
@@ -446,10 +503,15 @@ watch(deletingSelected, (locked) => {
             <div class="title">
               <span>{{ member.repoName }}</span>
               <span class="tag">{{ member.branch }}</span>
-              <span v-if="member.dirty" class="tag warn">有改动</span>
-              <span v-if="member.missing" class="tag warn">目录缺失</span>
+              <span v-if="member.dirty" class="tag warn">{{ t('common.dirty') }}</span>
+              <span v-if="member.missing" class="tag warn">{{ t('common.missingDir') }}</span>
             </div>
-            <div class="path">{{ member.checkoutPath }}</div>
+            <div class="path" :class="{ danger: workspace.isDangerousPath(member.checkoutPath) }">
+              <DangerousPath
+                :text="member.checkoutPath"
+                :dangerous="workspace.isDangerousPath(member.checkoutPath)"
+              />
+            </div>
           </div>
           <div class="meta">{{ member.shortHead }}</div>
         </article>
@@ -515,6 +577,13 @@ h1 {
   color: #9a968e;
 }
 
+.path.danger {
+  color: #e5484d;
+  overflow: visible;
+  text-overflow: unset;
+  white-space: normal;
+}
+
 .path {
   margin: 0;
   overflow: hidden;
@@ -535,7 +604,7 @@ h1 {
 
 .info-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr);
+  grid-template-columns: 72px minmax(0, 1fr);
   gap: 12px;
   align-items: start;
 }
@@ -546,6 +615,10 @@ h1 {
 
 .info-path {
   overflow-wrap: anywhere;
+}
+
+.info-path.danger {
+  color: #e5484d;
 }
 
 .header-actions,
@@ -626,6 +699,10 @@ h1 {
   gap: 8px;
   align-items: center;
   margin-bottom: 4px;
+}
+
+.title.root-member {
+  margin-bottom: 0;
 }
 
 .tag {

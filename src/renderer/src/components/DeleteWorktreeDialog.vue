@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import DangerousPath from './DangerousPath.vue'
+import { useWorkspaceStore } from '../stores/workspace.ts'
+import { errorMessage } from '../feedback.ts'
 import type { WorktreeView } from '../../../shared/types.ts'
 
 type StepStatus = 'pending' | 'running' | 'success' | 'failed' | 'skipped' | 'waiting'
@@ -26,6 +30,9 @@ const emit = defineEmits<{
   completed: []
 }>()
 
+const { t } = useI18n()
+const workspace = useWorkspaceStore()
+
 const steps = ref<DeleteStep[]>([])
 const running = ref(false)
 const finished = ref(false)
@@ -35,20 +42,13 @@ const leftoverChoice = ref<boolean | null>(null)
 const failedStep = computed(() => steps.value.find((step) => step.status === 'failed') ?? null)
 const waitingStep = computed(() => steps.value.find((step) => step.status === 'waiting') ?? null)
 
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
-}
-
 function statusText(status: StepStatus): string {
-  if (status === 'running') return '进行中'
-  if (status === 'success') return '完成'
-  if (status === 'failed') return '失败'
-  if (status === 'skipped') return '已跳过'
-  if (status === 'waiting') return '待确认'
-  return '等待'
+  if (status === 'running') return t('delete.running')
+  if (status === 'success') return t('delete.success')
+  if (status === 'failed') return t('delete.failed')
+  if (status === 'skipped') return t('delete.skipped')
+  if (status === 'waiting') return t('delete.waiting')
+  return t('delete.pending')
 }
 
 function statusType(status: StepStatus): 'default' | 'info' | 'success' | 'error' | 'warning' {
@@ -72,7 +72,7 @@ function buildSteps(): DeleteStep[] {
   for (const member of props.worktree.members) {
     next.push({
       id: `worktree:${member.checkoutPath}`,
-      title: `删除 ${member.repoName} 的 worktree`,
+      title: t('delete.removeMemberWorktree', { name: member.repoName }),
       status: 'pending',
       error: '',
       details: [member.checkoutPath],
@@ -82,7 +82,7 @@ function buildSteps(): DeleteStep[] {
     })
     next.push({
       id: `branch:${member.checkoutPath}`,
-      title: `删除 ${member.repoName} 的分支 ${member.branch}`,
+      title: t('delete.removeMemberBranch', { name: member.repoName, branch: member.branch }),
       status: 'pending',
       error: '',
       details: [member.repoName],
@@ -91,10 +91,10 @@ function buildSteps(): DeleteStep[] {
       branch: member.branch
     })
   }
-  if (props.worktree.members.length > 1) {
+  if (!props.worktree.members.some((member) => member.checkoutPath === props.worktree.path)) {
     next.push({
       id: 'root',
-      title: '处理 worktree 目录',
+      title: t('delete.handleRoot'),
       status: 'pending',
       error: '',
       details: [props.worktree.path],
@@ -103,7 +103,7 @@ function buildSteps(): DeleteStep[] {
   }
   next.push({
     id: 'forget',
-    title: '从列表移除记录',
+    title: t('delete.forget'),
     status: 'pending',
     error: '',
     details: [props.worktree.path],
@@ -134,7 +134,10 @@ async function runStep(index: number): Promise<void> {
       if (branchStep) {
         updateStep(branchIndex, {
           branch: result.branch,
-          title: `删除 ${branchStep.details[0]} 的分支 ${result.branch}`
+          title: t('delete.removeMemberBranch', {
+            name: branchStep.details[0],
+            branch: result.branch
+          })
         })
       }
     } else if (step.kind === 'branch' && step.checkoutPath) {
@@ -148,7 +151,7 @@ async function runStep(index: number): Promise<void> {
       if (leftovers.length > 0 && leftoverChoice.value === null) {
         updateStep(index, {
           status: 'waiting',
-          details: leftovers,
+          details: [props.worktree.path, ...leftovers],
           error: ''
         })
         return
@@ -233,7 +236,7 @@ watch(
   <n-modal
     :show="modelValue"
     preset="card"
-    :title="`删除 ${worktree.name}`"
+    :title="t('delete.title', { name: worktree.name })"
     style="width: 560px"
     :mask-closable="false"
     @update:show="(show: boolean) => !show && close()"
@@ -246,7 +249,14 @@ watch(
             {{ statusText(step.status) }}
           </n-tag>
         </div>
-        <div v-for="detail in step.details" :key="detail" class="step-detail">{{ detail }}</div>
+        <div
+          v-for="detail in step.details"
+          :key="detail"
+          class="step-detail"
+          :class="{ danger: workspace.isDangerousPath(detail) }"
+        >
+          <DangerousPath :text="detail" :dangerous="workspace.isDangerousPath(detail)" />
+        </div>
         <n-alert v-if="step.status === 'failed'" type="error" :show-icon="true" class="step-alert">
           {{ step.error }}
         </n-alert>
@@ -256,22 +266,26 @@ watch(
           :show-icon="true"
           class="step-alert"
         >
-          删除 Git worktree 后还会留下其他文件。是否强制删除这个 worktree 目录？
+          {{ t('delete.leftover') }}
         </n-alert>
       </article>
     </div>
 
     <template #footer>
       <div class="footer">
-        <n-button @click="close">关闭</n-button>
+        <n-button @click="close">{{ t('common.close') }}</n-button>
         <template v-if="failedStep">
-          <n-button :disabled="running" @click="skipFailed">跳过</n-button>
-          <n-button type="primary" :disabled="running" @click="retryFailed">重试</n-button>
+          <n-button :disabled="running" @click="skipFailed">{{ t('common.skip') }}</n-button>
+          <n-button type="primary" :disabled="running" @click="retryFailed">{{
+            t('common.retry')
+          }}</n-button>
         </template>
         <template v-else-if="waitingStep">
-          <n-button :disabled="running" @click="resolveLeftover(false)">保留目录</n-button>
+          <n-button :disabled="running" @click="resolveLeftover(false)">{{
+            t('delete.keepDir')
+          }}</n-button>
           <n-button type="error" :disabled="running" @click="resolveLeftover(true)">
-            强制删除
+            {{ t('common.forceDelete') }}
           </n-button>
         </template>
       </div>
@@ -310,6 +324,10 @@ watch(
   color: #9a968e;
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.step-detail.danger {
+  color: #e5484d;
 }
 
 .step-alert {

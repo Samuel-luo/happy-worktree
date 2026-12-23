@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import type { AddRepoError } from '../../../shared/types.ts'
-import { message } from '../feedback.ts'
+import { errorMessage, message } from '../feedback.ts'
 import { useWorkspaceStore } from '../stores/workspace.ts'
 
 const props = defineProps<{
@@ -13,6 +14,7 @@ const emit = defineEmits<{
   added: []
 }>()
 
+const { t } = useI18n()
 const workspace = useWorkspaceStore()
 const tab = ref<'local' | 'clone'>('local')
 const submitting = ref(false)
@@ -27,19 +29,12 @@ const form = reactive({
 })
 
 const groupOptions = computed(() => [
-  { label: '未分组', value: '' },
+  { label: t('common.ungrouped'), value: '' },
   ...workspace.groups.map((group) => ({ label: group.name, value: group.id }))
 ])
 const canClone = computed(() =>
   Boolean(form.url.trim() && form.parentDir.trim() && form.name.trim())
 )
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
-  }
-  return '操作失败'
-}
 
 function close(): void {
   emit('update:modelValue', false)
@@ -68,7 +63,9 @@ async function addLocal(): Promise<void> {
     }
     if (result.added.length > 0) {
       message.success(
-        result.added.length === 1 ? '仓库已添加' : `已添加 ${result.added.length} 个仓库`
+        result.added.length === 1
+          ? t('addRepo.addedOne')
+          : t('addRepo.addedMany', { count: result.added.length })
       )
       emit('added')
     }
@@ -107,7 +104,7 @@ async function clone(): Promise<void> {
       name: form.name,
       groupId: form.groupId || undefined
     })
-    message.success('仓库已克隆')
+    message.success(t('addRepo.cloned'))
     emit('added')
   } catch (error) {
     message.error(errorMessage(error))
@@ -147,19 +144,19 @@ watch(
   <n-modal
     :show="modelValue"
     preset="card"
-    title="添加仓库"
+    :title="t('addRepo.title')"
     style="width: 560px"
     :mask-closable="false"
     @update:show="(show: boolean) => !show && close()"
   >
     <n-tabs v-model:value="tab" type="segment" size="small">
-      <n-tab name="local">本地</n-tab>
-      <n-tab name="clone">克隆</n-tab>
+      <n-tab name="local">{{ t('addRepo.local') }}</n-tab>
+      <n-tab name="clone">{{ t('addRepo.clone') }}</n-tab>
     </n-tabs>
 
     <div v-if="tab === 'local'" class="local">
       <div v-if="workspace.repos.length > 0" class="added">
-        <div class="added-title">已添加的仓库</div>
+        <div class="added-title">{{ t('addRepo.addedRepos') }}</div>
         <n-list class="added-list" bordered>
           <n-list-item v-for="repo in workspace.repos" :key="repo.path">
             <div class="added-name">{{ repo.name }}</div>
@@ -167,30 +164,32 @@ watch(
           </n-list-item>
         </n-list>
       </div>
-      <n-button type="primary" :loading="submitting" @click="addLocal">选择本地仓库</n-button>
+      <n-button type="primary" :loading="submitting" @click="addLocal">{{
+        t('addRepo.pickLocal')
+      }}</n-button>
     </div>
 
     <n-form v-else label-placement="top">
-      <n-form-item label="远程地址">
+      <n-form-item :label="t('addRepo.remoteUrl')">
         <n-input v-model:value="form.url" placeholder="https://github.com/org/repo.git" />
       </n-form-item>
-      <n-form-item label="保存到">
+      <n-form-item :label="t('addRepo.saveTo')">
         <div class="path-row">
           <n-input v-model:value="form.parentDir" />
-          <n-button @click="pickDirectory">选择</n-button>
+          <n-button @click="pickDirectory">{{ t('common.select') }}</n-button>
         </div>
       </n-form-item>
-      <n-form-item label="目录名">
+      <n-form-item :label="t('addRepo.dirName')">
         <n-input :value="form.name" @update:value="onNameInput" />
       </n-form-item>
-      <n-form-item label="分组">
+      <n-form-item :label="t('common.group')">
         <n-select v-model:value="form.groupId" :options="groupOptions" :to="true" />
       </n-form-item>
     </n-form>
 
     <template #footer>
       <div class="footer">
-        <n-button @click="close">取消</n-button>
+        <n-button @click="close">{{ t('common.cancel') }}</n-button>
         <n-button
           v-if="tab === 'clone'"
           type="primary"
@@ -198,7 +197,7 @@ watch(
           :disabled="!canClone"
           @click="clone"
         >
-          克隆
+          {{ t('addRepo.clone') }}
         </n-button>
       </div>
     </template>
@@ -207,7 +206,7 @@ watch(
   <n-modal
     :show="showAddErrors"
     preset="card"
-    title="未能添加的仓库"
+    :title="t('addRepo.failedTitle')"
     style="width: 480px"
     :mask-closable="false"
     @update:show="(show: boolean) => !show && closeAddErrors()"
@@ -220,7 +219,7 @@ watch(
     </n-list>
     <template #footer>
       <div class="footer">
-        <n-button type="primary" @click="closeAddErrors">知道了</n-button>
+        <n-button type="primary" @click="closeAddErrors">{{ t('addRepo.gotIt') }}</n-button>
       </div>
     </template>
   </n-modal>

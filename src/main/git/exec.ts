@@ -1,6 +1,7 @@
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { withUserPath } from '../env.ts'
+import { t } from '../i18n.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -16,7 +17,7 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
   } catch (error) {
     const err = error as NodeJS.ErrnoException & { stderr?: string }
     if (err.code === 'ENOENT') {
-      throw new Error('未找到 git，请先安装 Git', { cause: error })
+      throw new Error(t('errors.gitMissing'), { cause: error })
     }
     throw new Error((err.stderr || err.message).trim(), { cause: error })
   }

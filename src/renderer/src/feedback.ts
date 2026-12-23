@@ -1,10 +1,13 @@
-import { h } from 'vue'
-import { createDiscreteApi, darkTheme, NAlert, zhCN } from 'naive-ui'
+import { computed, h } from 'vue'
+import { createDiscreteApi, darkTheme, NAlert } from 'naive-ui'
+import DangerousPath from './components/DangerousPath.vue'
+import { naiveDateLocale, naiveLocale, t } from './i18n.ts'
 
 const { message, dialog } = createDiscreteApi(['message', 'dialog'], {
-  configProviderProps: {
+  configProviderProps: computed(() => ({
     theme: darkTheme,
-    locale: zhCN,
+    locale: naiveLocale.value,
+    dateLocale: naiveDateLocale.value,
     themeOverrides: {
       Button: {
         textColorError: '#fff',
@@ -14,16 +17,28 @@ const { message, dialog } = createDiscreteApi(['message', 'dialog'], {
         textColorDisabledError: '#fff'
       }
     }
-  }
+  }))
 })
 
 export { message }
 
+export function errorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    return error.message.replace(/^Error invoking remote method '[^']+': Error: /, '')
+  }
+  return t('common.operationFailed')
+}
+
 export function confirmDialog(options: {
   title: string
   content?: string
-  items?: Array<string | { title: string; details: string[] }>
-  warnings?: Array<{ title: string; details: string[] }>
+  items?: Array<
+    string | { title: string; details: Array<string | { text: string; danger?: boolean }> }
+  >
+  warnings?: Array<{
+    title: string
+    details: Array<string | { text: string; danger?: boolean }>
+  }>
   positiveText: string
   negativeText?: string
   danger?: boolean
@@ -59,30 +74,52 @@ export function confirmDialog(options: {
                                 h(
                                   'div',
                                   {
-                                    style: 'color:#9a968e;font-size:12px;overflow-wrap:anywhere;'
+                                    style: `color:${typeof detail !== 'string' && detail.danger ? '#e5484d' : '#9a968e'};font-size:12px;overflow-wrap:anywhere;`
                                   },
-                                  detail
+                                  [
+                                    h(DangerousPath, {
+                                      text: typeof detail === 'string' ? detail : detail.text,
+                                      dangerous:
+                                        typeof detail !== 'string' && Boolean(detail.danger)
+                                    })
+                                  ]
                                 )
                               )
                             ])
                       )
                     )
                   : null,
-                ...(options.warnings ?? []).map((warning) =>
+                ...(options.warnings ?? []).map((warning, index) =>
                   h(
                     NAlert,
-                    { type: 'warning', showIcon: true, style: 'margin-top: 8px;' },
+                    {
+                      type: 'warning',
+                      showIcon: true,
+                      style:
+                        index === 0 && !options.content && !options.items?.length
+                          ? undefined
+                          : 'margin-top: 8px;'
+                    },
                     {
                       default: () =>
                         h('div', [
                           h('div', warning.title),
-                          ...warning.details.map((detail) =>
-                            h(
-                              'div',
-                              {
-                                style: 'color:#9a968e;font-size:12px;overflow-wrap:anywhere;'
-                              },
-                              detail
+                          h(
+                            'ul',
+                            { style: 'margin: 4px 0 0; padding-left: 16px;' },
+                            warning.details.map((detail) =>
+                              h(
+                                'li',
+                                {
+                                  style: `color:${typeof detail !== 'string' && detail.danger ? '#e5484d' : '#9a968e'};font-size:12px;overflow-wrap:anywhere;`
+                                },
+                                [
+                                  h(DangerousPath, {
+                                    text: typeof detail === 'string' ? detail : detail.text,
+                                    dangerous: typeof detail !== 'string' && Boolean(detail.danger)
+                                  })
+                                ]
+                              )
                             )
                           )
                         ])
@@ -93,7 +130,7 @@ export function confirmDialog(options: {
           : (options.content ?? ''),
       positiveText: options.positiveText,
       positiveButtonProps: options.danger ? { type: 'error' } : undefined,
-      negativeText: options.negativeText ?? '取消',
+      negativeText: options.negativeText ?? t('common.cancel'),
       onPositiveClick: () => finish(true),
       onNegativeClick: () => finish(false),
       onClose: () => finish(null)
