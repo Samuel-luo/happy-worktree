@@ -36,6 +36,11 @@ const workspace = useWorkspaceStore()
 const loading = ref(false)
 const submitting = ref(false)
 const pathTouched = ref(false)
+const nameTouched = ref(false)
+const applyingSuggestion = ref(false)
+const applyingName = ref(false)
+const targetMissing = ref(false)
+const targetConflict = ref<'listed' | 'notEmpty' | 'occupied' | null>(null)
 const tab = ref<'create' | 'existing'>('create')
 const selectedRepos = ref<string[]>([])
 const members = ref<MemberForm[]>([])
@@ -149,7 +154,7 @@ const canSubmit = computed(() => {
   if (importing.value) {
     return existingMembers.value.length > 0
   }
-  return configConfirmed.value && canConfirmConfig.value
+  return configConfirmed.value && canConfirmConfig.value && !targetConflict.value
 })
 
 function buildSharedConfig(): WorktreeSharedConfig {
@@ -259,6 +264,7 @@ function confirmConfig(): void {
   }
   configConfirmed.value = true
   showConfig.value = false
+  void refreshSuggestion()
 }
 
 function localBranches(member: MemberForm): BranchInfo[] {
@@ -369,10 +375,7 @@ function resolveMemberStartPoint(member: MemberForm, startPoint: string): string
 
 function applySharedTo(member: MemberForm): MemberForm {
   member.source = shared.source
-  member.branch = resolveMemberBranch(
-    member,
-    shared.branch || (shared.source === 'new' ? form.name : shared.branch)
-  )
+  member.branch = resolveMemberBranch(member, shared.branch)
   member.remoteBranch = shared.remoteBranch
   member.startPoint = resolveMemberStartPoint(member, shared.startPoint)
   return member
@@ -427,11 +430,61 @@ async function syncSharedToMembers(): Promise<void> {
   rememberShared()
 }
 
+function folderName(path: string): string {
+  return (
+    path
+      .replace(/[\\/]$/, '')
+      .split(/[\\/]/)
+      .pop() ?? ''
+  )
+}
+
+function suggestionBranch(): string {
+  const first =
+    members.value.find((member) => member.repoPath === firstRepoPath.value) ?? members.value[0]
+  return first?.branch.trim() ?? ''
+}
+
 async function refreshSuggestion(): Promise<void> {
-  if (!form.name || pathTouched.value) {
+  if (importing.value || pathTouched.value) {
     return
   }
-  form.targetPath = await window.api.suggestPath(form.name, firstRepoPath.value)
+  const branch = suggestionBranch()
+  applyingSuggestion.value = true
+  try {
+    form.targetPath = branch
+      ? await window.api.suggestPath(branch, firstRepoPath.value, [...selectedRepos.value])
+      : ''
+    await nextTick()
+  } finally {
+    applyingSuggestion.value = false
+  }
+}
+
+function syncNameFromDirectory(): void {
+  if (nameTouched.value) {
+    return
+  }
+  applyingName.value = true
+  const path = form.targetPath.trim()
+  form.name = path ? folderName(path) : ''
+  void nextTick(() => {
+    applyingName.value = false
+  })
+}
+
+function onTargetPathInput(): void {
+  if (applyingSuggestion.value) {
+    return
+  }
+  pathTouched.value = true
+}
+
+function onNameInput(): void {
+  if (applyingName.value) {
+    return
+  }
+  nameTouched.value = true
 }
 
 async function loadMember(repoPath: string): Promise<MemberForm> {
@@ -439,7 +492,7 @@ async function loadMember(repoPath: string): Promise<MemberForm> {
   return {
     repoPath,
     source: 'new',
-    branch: form.name,
+    branch: '',
     remoteBranch: '',
     startPoint: defaultBranch,
     defaultBranch,
@@ -458,6 +511,7 @@ async function syncMembers(repoPaths: string[]): Promise<void> {
     }
     members.value = next
     await refreshSuggestion()
+    await refreshTargetConflict()
   } catch (error) {
     message.error(errorMessage(error))
   } finally {
@@ -489,21 +543,43 @@ async function inspectTarget(): Promise<void> {
   }
 }
 
+async function refreshTargetMissing(): Promise<void> {
+  const targetPath = form.targetPath.trim()
+  if (importing.value || !targetPath) {
+    targetMissing.value = false
+    return
+  }
+  try {
+    targetMissing.value = !(await window.api.pathExists(targetPath))
+  } catch {
+    targetMissing.value = false
+  }
+}
+
+async function refreshTargetConflict(): Promise<void> {
+  const targetPath = form.targetPath.trim()
+  if (importing.value || !targetPath) {
+    targetConflict.value = null
+    return
+  }
+  try {
+    targetConflict.value = await window.api.worktreePathConflict(
+      targetPath,
+      members.value.map((member) => member.repoPath)
+    )
+  } catch {
+    targetConflict.value = null
+  }
+}
+
 async function pickDirectory(): Promise<void> {
   try {
-    const directory = await window.api.pickDirectory()
+    const directory = await window.api.pickDirectory(form.targetPath)
     if (!directory) {
       return
     }
     pathTouched.value = true
     form.targetPath = directory
-    if (!form.name) {
-      form.name =
-        directory
-          .replace(/[\\/]$/, '')
-          .split(/[\\/]/)
-          .pop() ?? ''
-    }
     await inspectTarget()
   } catch (error) {
     message.error(errorMessage(error))
@@ -591,6 +667,9 @@ watch(
     }
     tab.value = 'create'
     pathTouched.value = false
+    nameTouched.value = false
+    targetMissing.value = false
+    targetConflict.value = null
     form.name = ''
     form.targetPath = ''
     selectedRepos.value = []
@@ -609,6 +688,9 @@ watch(
 
 watch(tab, () => {
   pathTouched.value = tab.value === 'existing'
+  nameTouched.value = false
+  targetMissing.value = false
+  targetConflict.value = null
   form.name = ''
   form.targetPath = ''
   selectedRepos.value = []
@@ -627,14 +709,12 @@ watch(tab, () => {
 watch(selectedRepos, (repoPaths) => {
   configConfirmed.value = false
   void syncMembers(repoPaths)
+  void refreshTargetConflict()
 })
 
 watch(
-  () => form.name,
-  (name, previous) => {
-    if (shared.source === 'new' && (!shared.branch || shared.branch === previous)) {
-      shared.branch = name
-    }
+  () => members.value.map((member) => `${member.repoPath}:${member.branch}`).join('|'),
+  () => {
     void refreshSuggestion()
   }
 )
@@ -647,7 +727,7 @@ watch(
     }
     shared.remoteBranch = ''
     if (source === 'new') {
-      shared.branch = form.name
+      shared.branch = ''
       shared.startPoint = 'DEFAULT'
       return
     }
@@ -671,7 +751,10 @@ watch(
 watch(
   () => form.targetPath,
   () => {
+    syncNameFromDirectory()
     void inspectTarget()
+    void refreshTargetMissing()
+    void refreshTargetConflict()
   }
 )
 </script>
@@ -691,14 +774,12 @@ watch(
     </n-tabs>
     <n-spin :show="loading">
       <n-form label-placement="top">
-        <n-form-item :label="t('worktree.name')">
-          <n-input v-model:value="form.name" :placeholder="t('worktree.namePlaceholder')" />
-        </n-form-item>
-
-        <n-form-item :label="t('worktree.directory')">
-          <div class="path-row">
-            <n-input v-model:value="form.targetPath" @update:value="pathTouched = true" />
-            <n-button @click="pickDirectory">{{ t('common.select') }}</n-button>
+        <n-form-item v-if="importing" :label="t('worktree.directory')">
+          <div class="path-field">
+            <div class="path-row">
+              <n-input v-model:value="form.targetPath" @update:value="onTargetPathInput" />
+              <n-button @click="pickDirectory">{{ t('common.select') }}</n-button>
+            </div>
           </div>
         </n-form-item>
 
@@ -707,11 +788,19 @@ watch(
             {{ t('worktree.inspectHint') }}
           </div>
           <div v-else class="repos">
-            <div v-for="member in existingMembers" :key="member.checkoutPath" class="member">
-              <div class="member-title">{{ member.branch }}</div>
+            <div v-for="member in existingMembers" :key="member.checkoutPath" class="repo-item">
+              <div>{{ member.branch }}</div>
               <div class="hint">{{ member.checkoutPath }}</div>
             </div>
           </div>
+        </n-form-item>
+
+        <n-form-item v-if="importing" :label="t('worktree.name')">
+          <n-input
+            v-model:value="form.name"
+            :placeholder="t('worktree.namePlaceholder')"
+            @update:value="onNameInput"
+          />
         </n-form-item>
 
         <n-form-item v-else :label="t('worktree.baseRepos')">
@@ -764,6 +853,35 @@ watch(
               </div>
             </div>
           </div>
+        </n-form-item>
+
+        <n-form-item v-if="!importing" :label="t('worktree.directory')">
+          <div class="path-field">
+            <div class="path-row">
+              <n-input v-model:value="form.targetPath" @update:value="onTargetPathInput" />
+              <n-button @click="pickDirectory">{{ t('common.select') }}</n-button>
+            </div>
+            <div v-if="targetMissing" class="warn">
+              {{ t('worktree.directoryMissingCreate') }}
+            </div>
+            <div v-else-if="targetConflict === 'listed'" class="danger">
+              {{ t('errors.worktreeExists') }}
+            </div>
+            <div v-else-if="targetConflict === 'notEmpty'" class="danger">
+              {{ t('errors.targetNotEmpty') }}
+            </div>
+            <div v-else-if="targetConflict === 'occupied'" class="danger">
+              {{ t('worktree.directoryMemberExists') }}
+            </div>
+          </div>
+        </n-form-item>
+
+        <n-form-item v-if="!importing" :label="t('worktree.name')">
+          <n-input
+            v-model:value="form.name"
+            :placeholder="t('worktree.namePlaceholder')"
+            @update:value="onNameInput"
+          />
         </n-form-item>
       </n-form>
     </n-spin>
@@ -896,6 +1014,13 @@ watch(
 </template>
 
 <style scoped>
+.path-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
 .path-row,
 .footer {
   display: flex;
@@ -914,8 +1039,14 @@ watch(
 .repos {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   width: 100%;
+}
+
+.repo-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .member {
@@ -930,7 +1061,8 @@ watch(
 }
 
 .hint,
-.warn {
+.warn,
+.danger {
   color: #9a968e;
   font-size: 13px;
 }
@@ -983,6 +1115,10 @@ watch(
 
 .warn {
   margin: -6px 0 0;
-  color: #d7a39c;
+  color: #f2c97d;
+}
+
+.danger {
+  color: #e5484d;
 }
 </style>

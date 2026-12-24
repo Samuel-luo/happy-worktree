@@ -23,8 +23,10 @@ const api = {
   removeGroup: (groupId: string) => ipcRenderer.invoke('groups:remove', groupId),
   listWorktrees: () => ipcRenderer.invoke('worktrees:list'),
   listBranches: (repoPath: string) => ipcRenderer.invoke('worktrees:branches', repoPath),
-  suggestPath: (name: string, repoPath?: string) =>
-    ipcRenderer.invoke('worktrees:suggestPath', name, repoPath),
+  suggestPath: (name: string, repoPath?: string, repoPaths?: string[]) =>
+    ipcRenderer.invoke('worktrees:suggestPath', name, repoPath, repoPaths),
+  worktreePathConflict: (targetPath: string, repoPaths?: string[]) =>
+    ipcRenderer.invoke('worktrees:pathConflict', targetPath, repoPaths),
   inspectWorktree: (targetPath: string) => ipcRenderer.invoke('worktrees:inspect', targetPath),
   createWorktree: (payload: CreateWorktreePayload) =>
     ipcRenderer.invoke('worktrees:create', payload),
@@ -45,6 +47,7 @@ const api = {
     ipcRenderer.invoke('worktrees:cleanupRoot', worktreePath, removeRoot),
   forgetWorktree: (worktreePath: string) => ipcRenderer.invoke('worktrees:forget', worktreePath),
   listProtectedPaths: () => ipcRenderer.invoke('paths:protected'),
+  pathExists: (targetPath: string) => ipcRenderer.invoke('paths:exists', targetPath),
   detectApps: () => ipcRenderer.invoke('apps:detect'),
   openIde: (targetPath: string, appId?: string) =>
     ipcRenderer.invoke('open:ide', targetPath, appId),
@@ -75,7 +78,8 @@ const api = {
       ipcRenderer.removeListener('settings:changed', listener)
     }
   },
-  pickDirectory: () => ipcRenderer.invoke('settings:pickDirectory'),
+  pickDirectory: (defaultPath?: string) =>
+    ipcRenderer.invoke('settings:pickDirectory', defaultPath),
   pickApplication: () => ipcRenderer.invoke('apps:pick'),
   getUpdateState: () => ipcRenderer.invoke('update:getState'),
   confirmUpdate: () => ipcRenderer.invoke('update:confirm'),

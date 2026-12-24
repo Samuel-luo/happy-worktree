@@ -39,6 +39,9 @@ export function openSettingsWindow(): void {
       sandbox: false
     }
   })
+  if (process.platform === 'darwin') {
+    settingsWindow.setWindowButtonVisibility(false)
+  }
 
   settingsWindow.on('ready-to-show', () => {
     settingsWindow?.show()

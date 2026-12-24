@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DangerousPath from './DangerousPath.vue'
 import { useWorkspaceStore } from '../stores/workspace.ts'
@@ -14,6 +14,7 @@ type DeleteStep = {
   status: StepStatus
   error: string
   details: string[]
+  leftovers: string[]
   kind: 'worktree' | 'branch' | 'root' | 'forget'
   checkoutPath?: string
   branch?: string
@@ -38,9 +39,6 @@ const running = ref(false)
 const finished = ref(false)
 const started = ref(false)
 const leftoverChoice = ref<boolean | null>(null)
-
-const failedStep = computed(() => steps.value.find((step) => step.status === 'failed') ?? null)
-const waitingStep = computed(() => steps.value.find((step) => step.status === 'waiting') ?? null)
 
 function statusText(status: StepStatus): string {
   if (status === 'running') return t('delete.running')
@@ -76,6 +74,7 @@ function buildSteps(): DeleteStep[] {
       status: 'pending',
       error: '',
       details: [member.checkoutPath],
+      leftovers: [],
       kind: 'worktree',
       checkoutPath: member.checkoutPath,
       branch: member.branch
@@ -86,6 +85,7 @@ function buildSteps(): DeleteStep[] {
       status: 'pending',
       error: '',
       details: [member.repoName],
+      leftovers: [],
       kind: 'branch',
       checkoutPath: member.checkoutPath,
       branch: member.branch
@@ -98,6 +98,7 @@ function buildSteps(): DeleteStep[] {
       status: 'pending',
       error: '',
       details: [props.worktree.path],
+      leftovers: [],
       kind: 'root'
     })
   }
@@ -107,6 +108,7 @@ function buildSteps(): DeleteStep[] {
     status: 'pending',
     error: '',
     details: [props.worktree.path],
+    leftovers: [],
     kind: 'forget'
   })
   return next
@@ -151,7 +153,7 @@ async function runStep(index: number): Promise<void> {
       if (leftovers.length > 0 && leftoverChoice.value === null) {
         updateStep(index, {
           status: 'waiting',
-          details: [props.worktree.path, ...leftovers],
+          leftovers,
           error: ''
         })
         return
@@ -266,28 +268,36 @@ watch(
           :show-icon="true"
           class="step-alert"
         >
-          {{ t('delete.leftover') }}
+          <div>{{ t('delete.leftover') }}</div>
+          <div
+            v-for="leftover in step.leftovers"
+            :key="leftover"
+            class="step-leftover"
+            :class="{ danger: workspace.isDangerousPath(leftover) }"
+          >
+            <DangerousPath :text="leftover" :dangerous="workspace.isDangerousPath(leftover)" />
+          </div>
         </n-alert>
-      </article>
-    </div>
-
-    <template #footer>
-      <div class="footer">
-        <n-button @click="close">{{ t('common.close') }}</n-button>
-        <template v-if="failedStep">
+        <div v-if="step.status === 'failed'" class="step-actions">
           <n-button :disabled="running" @click="skipFailed">{{ t('common.skip') }}</n-button>
           <n-button type="primary" :disabled="running" @click="retryFailed">{{
             t('common.retry')
           }}</n-button>
-        </template>
-        <template v-else-if="waitingStep">
+        </div>
+        <div v-else-if="step.status === 'waiting'" class="step-actions">
           <n-button :disabled="running" @click="resolveLeftover(false)">{{
             t('delete.keepDir')
           }}</n-button>
           <n-button type="error" :disabled="running" @click="resolveLeftover(true)">
             {{ t('common.forceDelete') }}
           </n-button>
-        </template>
+        </div>
+      </article>
+    </div>
+
+    <template #footer>
+      <div class="footer">
+        <n-button @click="close">{{ t('common.close') }}</n-button>
       </div>
     </template>
   </n-modal>
@@ -332,6 +342,24 @@ watch(
 
 .step-alert {
   margin-top: 8px;
+}
+
+.step-leftover {
+  margin-top: 4px;
+  color: #9a968e;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.step-leftover.danger {
+  color: #e5484d;
+}
+
+.step-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .footer {

@@ -1,4 +1,5 @@
-import { basename, extname } from 'path'
+import { existsSync } from 'fs'
+import { basename, dirname, extname, resolve } from 'path'
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import type {
   AddWorktreeMembersPayload,
@@ -22,7 +23,8 @@ import {
   removeWorkspaceMemberBranch,
   removeWorkspaceMemberWorktree,
   renameWorkspaceWorktree,
-  suggestWorkspacePath
+  suggestWorkspacePath,
+  worktreeTargetConflict
 } from './git/workspace.ts'
 import { listProtectedPaths } from './platform/dangerous-path.ts'
 import { detectApps } from './platform/detect.ts'
@@ -221,8 +223,15 @@ export function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('worktrees:suggestPath', async (_event, name: string, repoPath?: string) => {
-    return suggestWorkspacePath(name, repoPath)
+  ipcMain.handle(
+    'worktrees:suggestPath',
+    async (_event, name: string, repoPath?: string, repoPaths?: string[]) => {
+      return suggestWorkspacePath(name, repoPath, repoPaths)
+    }
+  )
+
+  ipcMain.handle('worktrees:pathConflict', (_event, targetPath: string, repoPaths?: string[]) => {
+    return targetPath.trim() ? worktreeTargetConflict(targetPath, repoPaths ?? []) : null
   })
 
   ipcMain.handle('worktrees:inspect', async (_event, targetPath: string) => {
@@ -309,6 +318,10 @@ export function registerIpc(): void {
     }
   })
 
+  ipcMain.handle('paths:exists', (_event, targetPath: string) => {
+    return Boolean(targetPath.trim()) && existsSync(resolve(targetPath))
+  })
+
   ipcMain.handle('apps:detect', async () => {
     return detectApps()
   })
@@ -384,17 +397,26 @@ export function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('settings:pickDirectory', async (event) => {
+  ipcMain.handle('settings:pickDirectory', async (event, defaultPath?: string) => {
     const window = senderWindow(event)
+    const currentPath = defaultPath?.trim() ? resolve(defaultPath) : ''
+    const openPath = currentPath
+      ? existsSync(currentPath)
+        ? currentPath
+        : existsSync(dirname(currentPath))
+          ? dirname(currentPath)
+          : undefined
+      : undefined
+    const options = {
+      title: t('dialog.pickDirectory'),
+      properties: ['openDirectory', 'createDirectory'] as Array<
+        'openDirectory' | 'createDirectory'
+      >,
+      defaultPath: openPath
+    }
     const result = window
-      ? await dialog.showOpenDialog(window, {
-          title: t('dialog.pickDirectory'),
-          properties: ['openDirectory', 'createDirectory']
-        })
-      : await dialog.showOpenDialog({
-          title: t('dialog.pickDirectory'),
-          properties: ['openDirectory', 'createDirectory']
-        })
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options)
 
     if (result.canceled || result.filePaths.length === 0) {
       return null

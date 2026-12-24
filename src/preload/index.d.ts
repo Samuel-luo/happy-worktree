@@ -29,7 +29,11 @@ export type HappyWorktreeApi = {
   removeGroup: (groupId: string) => Promise<void>
   listWorktrees: () => Promise<WorktreeView[]>
   listBranches: (repoPath: string) => Promise<RepoBranches>
-  suggestPath: (name: string, repoPath?: string) => Promise<string>
+  suggestPath: (name: string, repoPath?: string, repoPaths?: string[]) => Promise<string>
+  worktreePathConflict: (
+    targetPath: string,
+    repoPaths?: string[]
+  ) => Promise<'listed' | 'notEmpty' | 'occupied' | null>
   inspectWorktree: (targetPath: string) => Promise<WorktreeMemberRecord[]>
   createWorktree: (payload: CreateWorktreePayload) => Promise<WorktreeView>
   addWorktreeMembers: (payload: AddWorktreeMembersPayload) => Promise<WorktreeView>
@@ -50,6 +54,7 @@ export type HappyWorktreeApi = {
   cleanupWorktreeRoot: (worktreePath: string, removeRoot: boolean) => Promise<void>
   forgetWorktree: (worktreePath: string) => Promise<void>
   listProtectedPaths: () => Promise<{ platform: string; paths: string[] }>
+  pathExists: (targetPath: string) => Promise<boolean>
   detectApps: () => Promise<DetectedApps>
   openIde: (targetPath: string, appId?: string) => Promise<void>
   openTerminal: (targetPath: string, appId?: string) => Promise<void>
@@ -61,7 +66,7 @@ export type HappyWorktreeApi = {
   resizeSettingsWindow: (height: number) => Promise<void>
   onSettingsRequestClose: (callback: () => void) => () => void
   onSettingsChanged: (callback: () => void) => () => void
-  pickDirectory: () => Promise<string | null>
+  pickDirectory: (defaultPath?: string) => Promise<string | null>
   pickApplication: () => Promise<CustomApp | null>
   getUpdateState: () => Promise<UpdateState>
   confirmUpdate: () => Promise<void>

@@ -10,6 +10,7 @@ const emptySettings: Settings = {
   customTerminals: [],
   pathMode: 'sibling',
   worktreeRoot: '',
+  pathNameRule: '{branch}',
   language: 'en'
 }
 

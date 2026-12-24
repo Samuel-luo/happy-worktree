@@ -67,19 +67,87 @@ async function toView(record: WorktreeRecord): Promise<WorktreeView> {
   }
 }
 
+function branchPart(branch: string, index: number): string {
+  const parts = branch.split('/')
+  const resolved = index < 0 ? parts.length + index : index
+  return parts[resolved] ?? ''
+}
+
+export function applyPathNameRule(rule: string, vars: { branch: string; repo: string }): string {
+  const template = rule.trim() || '{branch}'
+  return slugBranch(
+    template
+      .replace(/\{branch\[(-?\d+)\]\}/g, (_, indexText: string) =>
+        branchPart(vars.branch, Number(indexText))
+      )
+      .replaceAll('{branch}', vars.branch)
+      .replaceAll('{repo}', vars.repo)
+  )
+}
+
+function plannedMemberPaths(targetPath: string, repoPaths: string[]): string[] {
+  const usedNames = new Set<string>()
+  return repoPaths.map((repoPath) => join(targetPath, memberFolderName(repoPath, usedNames)))
+}
+
+export function worktreeTargetConflict(
+  targetPath: string,
+  repoPaths: string[] = []
+): 'listed' | 'notEmpty' | 'occupied' | null {
+  const resolved = resolve(targetPath)
+  if (getWorktrees().some((item) => samePath(item.path, resolved))) {
+    return 'listed'
+  }
+  if (!existsSync(resolved)) {
+    return null
+  }
+  if (!statSync(resolved).isDirectory()) {
+    return 'notEmpty'
+  }
+  if (repoPaths.length > 1) {
+    return plannedMemberPaths(resolved, repoPaths).some((checkoutPath) => existsSync(checkoutPath))
+      ? 'occupied'
+      : null
+  }
+  return readdirSync(resolved).length > 0 ? 'notEmpty' : null
+}
+
+function isSuggestedPathTaken(targetPath: string, repoPaths: string[] = []): boolean {
+  return worktreeTargetConflict(targetPath, repoPaths) !== null
+}
+
+function unusedSuggestedPath(targetPath: string, repoPaths: string[] = []): string {
+  if (!isSuggestedPathTaken(targetPath, repoPaths)) {
+    return targetPath
+  }
+  const parent = dirname(targetPath)
+  const base = basename(targetPath)
+  let index = 2
+  let candidate = join(parent, `${base}-${index}`)
+  while (isSuggestedPathTaken(candidate, repoPaths)) {
+    index += 1
+    candidate = join(parent, `${base}-${index}`)
+  }
+  return candidate
+}
+
 export function suggestWorktreePath(
   name: string,
   repoPath: string | undefined,
-  settings: Settings
+  settings: Settings,
+  repoPaths: string[] = []
 ): string {
-  const slug = slugBranch(name)
+  const slug = applyPathNameRule(settings.pathNameRule, {
+    branch: name,
+    repo: repoPath ? basename(repoPath) : ''
+  })
   if (settings.pathMode === 'root' && settings.worktreeRoot) {
-    return join(settings.worktreeRoot, slug)
+    return unusedSuggestedPath(join(settings.worktreeRoot, slug), repoPaths)
   }
   if (repoPath) {
-    return join(dirname(repoPath), slug)
+    return unusedSuggestedPath(join(dirname(repoPath), slug), repoPaths)
   }
-  return slug
+  return ''
 }
 
 export async function listWorkspaceWorktrees(): Promise<WorktreeView[]> {
@@ -171,7 +239,18 @@ export async function createWorkspaceWorktree(
     return importExistingWorkspace(name, targetPath)
   }
   if (existsSync(targetPath)) {
-    if (!statSync(targetPath).isDirectory() || readdirSync(targetPath).length > 0) {
+    if (!statSync(targetPath).isDirectory()) {
+      throw new Error(t('errors.targetNotEmpty'))
+    }
+    if (payload.members.length > 1) {
+      const occupied = plannedMemberPaths(
+        targetPath,
+        payload.members.map((member) => member.repoPath)
+      ).find((checkoutPath) => existsSync(checkoutPath))
+      if (occupied) {
+        throw new Error(t('errors.memberPathExists', { path: occupied }))
+      }
+    } else if (readdirSync(targetPath).length > 0) {
       throw new Error(t('errors.targetNotEmpty'))
     }
   }
@@ -200,7 +279,8 @@ export async function createWorkspaceWorktree(
         branch: member.branch,
         remoteBranch: member.remoteBranch,
         startPoint: member.startPoint,
-        targetPath: checkoutPath
+        targetPath: checkoutPath,
+        force: false
       })
 
       created.push({
@@ -541,6 +621,10 @@ export function forgetWorkspaceWorktree(worktreePath: string): void {
   setWorktrees(records.filter((item) => !samePath(item.path, worktreePath)))
 }
 
-export function suggestWorkspacePath(name: string, repoPath?: string): string {
-  return suggestWorktreePath(name, repoPath, getSettings())
+export function suggestWorkspacePath(
+  name: string,
+  repoPath?: string,
+  repoPaths: string[] = []
+): string {
+  return suggestWorktreePath(name, repoPath, getSettings(), repoPaths)
 }
