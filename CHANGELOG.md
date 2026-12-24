@@ -1,5 +1,11 @@
 # happy-worktree
 
+## 0.8.1
+
+### Patch Changes
+
+- fix: Guard stale Sparkle update replacement during pending update (f014a43)
+
 ## 0.8.0
 
 ### Minor Changes
