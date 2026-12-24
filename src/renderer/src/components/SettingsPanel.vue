@@ -9,10 +9,12 @@ import { useSettingsStore } from '../stores/settings.ts'
 const { t } = useI18n()
 const settingsStore = useSettingsStore()
 const prompting = ref(false)
+const defaultPathNameRule = '{branch}'
 const form = reactive<Settings>({
   ...settingsStore.settings,
   customIdes: [...settingsStore.settings.customIdes],
-  customTerminals: [...settingsStore.settings.customTerminals]
+  customTerminals: [...settingsStore.settings.customTerminals],
+  pathNameRule: settingsStore.settings.pathNameRule?.trim() || defaultPathNameRule
 })
 
 const ideOptions = computed(() => [
@@ -59,6 +61,9 @@ const canSave = computed(() => {
   if (form.pathMode === 'root' && !form.worktreeRoot.trim()) {
     return false
   }
+  if (!form.pathNameRule.trim()) {
+    return false
+  }
   return true
 })
 
@@ -82,6 +87,7 @@ function isSameSettings(left: Settings, right: Settings): boolean {
     left.language === right.language &&
     left.pathMode === right.pathMode &&
     left.worktreeRoot === right.worktreeRoot &&
+    left.pathNameRule === right.pathNameRule &&
     sameCustomApps(left.customIdes, right.customIdes) &&
     sameCustomApps(left.customTerminals, right.customTerminals)
   )
@@ -98,7 +104,7 @@ function ensureSelectedApps(): void {
 
 async function pickRoot(): Promise<void> {
   try {
-    const directory = await window.api.pickDirectory()
+    const directory = await window.api.pickDirectory(form.worktreeRoot)
     if (directory) {
       form.worktreeRoot = directory
     }
@@ -194,6 +200,7 @@ watch(
     Object.assign(form, value)
     form.customIdes = [...(value.customIdes ?? [])]
     form.customTerminals = [...(value.customTerminals ?? [])]
+    form.pathNameRule = value.pathNameRule?.trim() || defaultPathNameRule
     ensureSelectedApps()
   },
   { immediate: true }
@@ -223,7 +230,6 @@ onUnmounted(() => {
         <h1>{{ t('settings.title') }}</h1>
         <p>{{ t('settings.subtitle') }}</p>
       </div>
-      <n-button @click="leave">{{ t('common.close') }}</n-button>
     </header>
 
     <n-form label-placement="top" class="form">
@@ -285,7 +291,38 @@ onUnmounted(() => {
         </div>
       </n-form-item>
 
-      <n-button type="primary" :disabled="!canSave" @click="save">{{ t('common.save') }}</n-button>
+      <n-form-item>
+        <template #label>
+          <span class="label-with-hint">
+            {{ t('settings.pathNameRule') }}
+            <n-tooltip trigger="hover">
+              <template #trigger>
+                <span class="hint-trigger">
+                  <n-icon class="hint-icon" :component="InformationCircleOutline" :size="16" />
+                </span>
+              </template>
+              <div class="hint-text">
+                <div>{{ t('settings.pathNameRuleVars') }}</div>
+                <ul class="hint-list">
+                  <li>branch{{ t('settings.pathNameRuleBranch') }}</li>
+                  <li>branch[n]{{ t('settings.pathNameRuleBranchIndex') }}</li>
+                  <li>repo{{ t('settings.pathNameRuleRepo') }}</li>
+                </ul>
+                <div>{{ t('settings.pathNameRuleWrap') }}</div>
+                <div>{{ t('settings.pathNameRuleChars') }}</div>
+              </div>
+            </n-tooltip>
+          </span>
+        </template>
+        <n-input v-model:value="form.pathNameRule" :placeholder="defaultPathNameRule" />
+      </n-form-item>
+
+      <div class="actions">
+        <n-button @click="leave">{{ t('common.cancel') }}</n-button>
+        <n-button type="primary" :disabled="!canSave" @click="save">{{
+          t('common.save')
+        }}</n-button>
+      </div>
     </n-form>
   </main>
 </template>
@@ -321,6 +358,11 @@ h1 {
   max-width: 520px;
 }
 
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
 .label-with-hint {
   display: inline-flex;
   align-items: center;
@@ -344,8 +386,13 @@ h1 {
 }
 
 .hint-text {
-  max-width: 280px;
+  max-width: 320px;
   white-space: pre-line;
+}
+
+.hint-list {
+  margin: 6px 0;
+  padding-left: 18px;
 }
 
 .root-row {

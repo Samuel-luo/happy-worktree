@@ -133,6 +133,32 @@ export const previewDangerousWorktrees: WorktreeView[] = [
         shortHead: '8c7b6a5'
       }
     ]
+  },
+  {
+    path: `${previewRoot}/workspaces/leftover-demo`,
+    name: '残留文件测试',
+    createdAt: 0,
+    missing: false,
+    members: [
+      {
+        repoPath: `${previewRoot}/repos/nimbus-pay`,
+        checkoutPath: `${previewRoot}/workspaces/leftover-demo/nimbus-pay`,
+        branch: 'main',
+        repoName: 'nimbus-pay',
+        dirty: false,
+        missing: false,
+        shortHead: '9b8a7c6'
+      },
+      {
+        repoPath: `${previewRoot}/repos/folio-docs`,
+        checkoutPath: `${previewRoot}/workspaces/leftover-demo/folio-docs`,
+        branch: 'main',
+        repoName: 'folio-docs',
+        dirty: false,
+        missing: false,
+        shortHead: '5d4c3b2'
+      }
+    ]
   }
 ]
 
@@ -164,6 +190,12 @@ export function previewDangerousIssues(worktreePath: string): WorktreeIssue[] {
 export function previewDangerousLeftovers(worktreePath: string): string[] {
   if (worktreePath === `${previewRoot}/workspaces/northstar`) {
     return ['/Users/luoshuneng/Desktop', `${previewRoot}/workspaces/northstar/notes.txt`]
+  }
+  if (worktreePath === `${previewRoot}/workspaces/leftover-demo`) {
+    return [
+      `${previewRoot}/workspaces/leftover-demo/.DS_Store`,
+      `${previewRoot}/workspaces/leftover-demo/notes.txt`
+    ]
   }
   return []
 }

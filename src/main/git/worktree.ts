@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, statSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync } from 'fs'
 import { basename, dirname, join, resolve } from 'path'
 import type {
   BranchInfo,
@@ -163,60 +163,148 @@ export function suggestWorktreePath(repoPath: string, branch: string, settings: 
   return join(dirname(repoPath), `${repoName}-${slug}`)
 }
 
+function unusedSiblingPath(targetPath: string, suffix: string): string {
+  const parent = dirname(targetPath)
+  const base = basename(targetPath)
+  let candidate = join(parent, `${base}.${suffix}`)
+  let index = 2
+  while (existsSync(candidate)) {
+    candidate = join(parent, `${base}.${suffix}-${index}`)
+    index += 1
+  }
+  return candidate
+}
+
+function moveDirEntries(from: string, to: string): void {
+  mkdirSync(to, { recursive: true })
+  for (const name of readdirSync(from)) {
+    renameSync(join(from, name), join(to, name))
+  }
+}
+
+function restoreDirEntries(from: string, to: string): void {
+  for (const name of readdirSync(from)) {
+    const source = join(from, name)
+    const dest = join(to, name)
+    if (!existsSync(dest)) {
+      renameSync(source, dest)
+      continue
+    }
+    const sourceStat = statSync(source)
+    const destStat = statSync(dest)
+    if (sourceStat.isDirectory() && destStat.isDirectory()) {
+      restoreDirEntries(source, dest)
+      rmdirSync(source)
+      continue
+    }
+    if (sourceStat.isFile() && destStat.isFile()) {
+      renameSync(source, dest)
+      continue
+    }
+    throw new Error(t('errors.targetNotEmpty'))
+  }
+}
+
+function stashExistingEntries(targetPath: string): string {
+  if (readdirSync(targetPath).includes('.git')) {
+    throw new Error(t('errors.forceCreateGitDir'))
+  }
+  const stashPath = unusedSiblingPath(targetPath, 'creating')
+  moveDirEntries(targetPath, stashPath)
+  return stashPath
+}
+
 export async function createWorktree(payload: CreateGitWorktreePayload): Promise<WorktreeInfo> {
   const repoPath = payload.repoPath
   const targetPath = resolve(payload.targetPath)
   const branch = payload.branch.trim()
+  const force = payload.force === true
+  let stashPath: string | null = null
 
   if (!branch) {
     throw new Error(t('errors.branchRequired'))
   }
   if (existsSync(targetPath)) {
-    if (!statSync(targetPath).isDirectory() || readdirSync(targetPath).length > 0) {
+    if (!statSync(targetPath).isDirectory()) {
       throw new Error(t('errors.targetNotEmpty'))
     }
+    if (readdirSync(targetPath).length > 0) {
+      if (!force) {
+        throw new Error(t('errors.targetNotEmpty'))
+      }
+      stashPath = stashExistingEntries(targetPath)
+    }
   }
 
-  mkdirSync(dirname(targetPath), { recursive: true })
+  try {
+    mkdirSync(dirname(targetPath), { recursive: true })
 
-  await assertBranchName(repoPath, branch)
+    await assertBranchName(repoPath, branch)
 
-  const worktrees = await listWorktrees(repoPath, { includeStatus: false })
-  const occupied = worktrees.find((item) => item.branch === branch)
-  if (occupied) {
-    throw new Error(t('errors.branchUsed', { branch, path: occupied.path }))
-  }
-
-  const branches = await listBranches(repoPath)
-
-  if (payload.source === 'local') {
-    const local = branches.find((item) => item.kind === 'local' && item.name === branch)
-    if (!local) {
-      throw new Error(t('errors.localBranchMissing', { branch }))
+    const worktrees = await listWorktrees(repoPath, { includeStatus: false })
+    const occupied = worktrees.find((item) => item.branch === branch)
+    if (occupied) {
+      throw new Error(t('errors.branchUsed', { branch, path: occupied.path }))
     }
-    await runGit(repoPath, ['worktree', 'add', targetPath, branch])
-  } else if (payload.source === 'remote') {
-    const remoteBranch = payload.remoteBranch?.trim()
-    if (!remoteBranch) {
-      throw new Error(t('errors.remoteBranchRequired'))
-    }
-    const remote = branches.find((item) => item.kind === 'remote' && item.name === remoteBranch)
-    if (!remote) {
-      throw new Error(t('errors.remoteBranchMissing', { branch: remoteBranch }))
-    }
-    const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
-    if (localExists) {
+
+    const branches = await listBranches(repoPath)
+
+    if (payload.source === 'local') {
+      const local = branches.find((item) => item.kind === 'local' && item.name === branch)
+      if (!local) {
+        throw new Error(t('errors.localBranchMissing', { branch }))
+      }
       await runGit(repoPath, ['worktree', 'add', targetPath, branch])
+    } else if (payload.source === 'remote') {
+      const remoteBranch = payload.remoteBranch?.trim()
+      if (!remoteBranch) {
+        throw new Error(t('errors.remoteBranchRequired'))
+      }
+      const remote = branches.find((item) => item.kind === 'remote' && item.name === remoteBranch)
+      if (!remote) {
+        throw new Error(t('errors.remoteBranchMissing', { branch: remoteBranch }))
+      }
+      const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
+      if (localExists) {
+        await runGit(repoPath, ['worktree', 'add', targetPath, branch])
+      } else {
+        await runGit(repoPath, [
+          'worktree',
+          'add',
+          '--track',
+          '-b',
+          branch,
+          targetPath,
+          remoteBranch
+        ])
+      }
     } else {
-      await runGit(repoPath, ['worktree', 'add', '--track', '-b', branch, targetPath, remoteBranch])
+      const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
+      if (localExists) {
+        throw new Error(t('errors.localBranchExists', { branch }))
+      }
+      const startPoint = payload.startPoint?.trim() || 'HEAD'
+      await runGit(repoPath, ['worktree', 'add', '-b', branch, targetPath, startPoint])
     }
-  } else {
-    const localExists = branches.some((item) => item.kind === 'local' && item.name === branch)
-    if (localExists) {
-      throw new Error(t('errors.localBranchExists', { branch }))
+
+    if (stashPath) {
+      restoreDirEntries(stashPath, targetPath)
+      rmdirSync(stashPath)
+      stashPath = null
     }
-    const startPoint = payload.startPoint?.trim() || 'HEAD'
-    await runGit(repoPath, ['worktree', 'add', '-b', branch, targetPath, startPoint])
+  } catch (error) {
+    try {
+      await removeWorktree(repoPath, targetPath, true)
+    } catch {
+      // Keep restoring the original files.
+    }
+    if (stashPath && existsSync(stashPath)) {
+      restoreDirEntries(stashPath, targetPath)
+      if (readdirSync(stashPath).length === 0) {
+        rmdirSync(stashPath)
+      }
+    }
+    throw error
   }
 
   const created = (await listWorktrees(repoPath)).find((item) => samePath(item.path, targetPath))

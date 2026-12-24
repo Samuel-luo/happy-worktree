@@ -125,6 +125,7 @@ export type Settings = {
   customTerminals: CustomApp[]
   pathMode: PathMode
   worktreeRoot: string
+  pathNameRule: string
   language: AppLanguage
 }
 
@@ -137,6 +138,7 @@ export type CreateGitWorktreePayload = {
   remoteBranch?: string
   startPoint?: string
   targetPath: string
+  force?: boolean
 }
 
 export type CreateWorktreeMemberPayload = {
@@ -152,6 +154,7 @@ export type CreateWorktreePayload = {
   targetPath: string
   members: CreateWorktreeMemberPayload[]
   existing?: boolean
+  force?: boolean
   sharedConfig?: WorktreeSharedConfig
 }
 

@@ -23,7 +23,8 @@ export const defaultSettings: StoredSettings = {
   customIdes: [],
   customTerminals: [],
   pathMode: 'sibling',
-  worktreeRoot: ''
+  worktreeRoot: '',
+  pathNameRule: '{branch}'
 }
 
 const store = new Store<Schema>({
@@ -68,6 +69,7 @@ export function getSettings(): Settings {
     ...stored,
     customIdes: stored.customIdes ?? [],
     customTerminals: stored.customTerminals ?? [],
+    pathNameRule: stored.pathNameRule?.trim() || defaultSettings.pathNameRule,
     language: isAppLanguage(stored.language) ? stored.language : detectLanguage()
   }
 }

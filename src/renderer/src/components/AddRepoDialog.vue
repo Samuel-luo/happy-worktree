@@ -83,7 +83,7 @@ function onNameInput(value: string): void {
 
 async function pickDirectory(): Promise<void> {
   try {
-    const directory = await window.api.pickDirectory()
+    const directory = await window.api.pickDirectory(form.parentDir)
     if (directory) {
       form.parentDir = directory
     }
