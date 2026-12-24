@@ -1,5 +1,11 @@
 # happy-worktree
 
+## 0.8.0
+
+### Minor Changes
+
+- feat: Add path name rules with conflict-aware path suggestions (e05d3d4)
+
 ## 0.7.0
 
 ### Minor Changes
