@@ -86,6 +86,7 @@ const api = {
   cancelUpdate: () => ipcRenderer.invoke('update:cancel'),
   backgroundUpdate: () => ipcRenderer.invoke('update:background'),
   openUpdateWindow: () => ipcRenderer.invoke('update:open'),
+  checkForUpdates: () => ipcRenderer.invoke('update:check'),
   resizeUpdateWindow: (height: number) => ipcRenderer.invoke('update:resize', height),
   onUpdateState: (callback: (state: UpdateState) => void) => {
     const listener = (_event: Electron.IpcRendererEvent, state: UpdateState): void => {

@@ -73,6 +73,7 @@ export type HappyWorktreeApi = {
   cancelUpdate: () => Promise<void>
   backgroundUpdate: () => Promise<void>
   openUpdateWindow: () => Promise<void>
+  checkForUpdates: () => Promise<void>
   resizeUpdateWindow: (height: number) => Promise<void>
   onUpdateState: (callback: (state: UpdateState) => void) => () => void
 }
