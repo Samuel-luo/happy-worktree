@@ -28,11 +28,18 @@ const state = ref<UpdateState>({
 
 const downloading = computed(() => ['downloading', 'extracting'].includes(state.value.phase))
 const downloaded = computed(() => state.value.phase === 'downloaded')
+const checking = computed(() => state.value.phase === 'checking')
+const canCheck = computed(
+  () => !['downloading', 'extracting', 'downloaded', 'installing'].includes(state.value.phase)
+)
+const confirmLoading = computed(() =>
+  ['downloading', 'extracting', 'installing'].includes(state.value.phase)
+)
 const showProgress = computed(() =>
   ['downloading', 'extracting', 'downloaded', 'installing'].includes(state.value.phase)
 )
 const canConfirm = computed(() =>
-  ['available', 'downloading', 'extracting', 'downloaded'].includes(state.value.phase)
+  ['available', 'downloading', 'extracting', 'downloaded', 'installing'].includes(state.value.phase)
 )
 const confirmText = computed(() =>
   downloaded.value ? t('update.installRestart') : t('update.update')
@@ -49,7 +56,15 @@ const cancelText = computed(() => {
   }
   return t('common.cancel')
 })
-const statusText = computed(() => state.value.message || t('update.checking'))
+const statusText = computed(() => {
+  if (state.value.phase === 'downloading') {
+    return t('update.downloading')
+  }
+  if (state.value.phase === 'extracting') {
+    return t('update.extracting')
+  }
+  return state.value.message || t('update.checking')
+})
 
 function applyState(next: UpdateState): void {
   state.value = next
@@ -68,6 +83,9 @@ async function fitWindow(): Promise<void> {
 }
 
 async function confirm(): Promise<void> {
+  if (confirmLoading.value) {
+    return
+  }
   await window.api.confirmUpdate()
 }
 
@@ -77,6 +95,13 @@ async function cancel(): Promise<void> {
 
 async function background(): Promise<void> {
   await window.api.backgroundUpdate()
+}
+
+async function check(): Promise<void> {
+  if (!canCheck.value || checking.value) {
+    return
+  }
+  await window.api.checkForUpdates()
 }
 
 let stop: (() => void) | undefined
@@ -123,9 +148,20 @@ onUnmounted(() => {
       />
       <div class="actions">
         <n-button @click="cancel">{{ cancelText }}</n-button>
+        <n-button v-if="canCheck" :loading="checking" :disabled="checking" @click="check">
+          {{ t('update.check') }}
+        </n-button>
         <n-button v-if="downloading" @click="background">{{ t('update.background') }}</n-button>
         <n-button v-if="downloaded" @click="background">{{ t('update.later') }}</n-button>
-        <n-button v-if="canConfirm" type="primary" @click="confirm">{{ confirmText }}</n-button>
+        <n-button
+          v-if="canConfirm"
+          type="primary"
+          :loading="confirmLoading"
+          :disabled="confirmLoading"
+          @click="confirm"
+        >
+          {{ confirmText }}
+        </n-button>
       </div>
     </main>
   </n-config-provider>
@@ -168,6 +204,7 @@ h1 {
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
 }

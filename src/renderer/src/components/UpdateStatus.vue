@@ -26,7 +26,7 @@ const statusText = computed(() => {
     return t('update.downloadingPercent', { percent: state.value.percent })
   }
   if (state.value.phase === 'extracting') {
-    return t('update.preparingPercent', { percent: state.value.percent })
+    return t('update.extractingPercent', { percent: state.value.percent })
   }
   if (state.value.phase === 'downloaded') {
     return t('update.downloadedShort')

@@ -37,11 +37,20 @@ function isUpdateWindowOpen(): boolean {
   return Boolean(updateWindow && !updateWindow.isDestroyed())
 }
 
+function hasPendingUpdate(): boolean {
+  return ['downloading', 'extracting', 'downloaded', 'installing'].includes(state.phase)
+}
+
+function sendUpdateState(window: BrowserWindow): void {
+  if (window.isDestroyed() || window.webContents.isDestroyed()) {
+    return
+  }
+  window.webContents.send('update:state', state)
+}
+
 function broadcastState(): void {
   for (const window of BrowserWindow.getAllWindows()) {
-    if (!window.isDestroyed()) {
-      window.webContents.send('update:state', state)
-    }
+    sendUpdateState(window)
   }
 }
 
@@ -158,7 +167,7 @@ function presentOrReplaceSparkleUpdate(version: string, present: () => void): vo
 }
 
 function replaceStaleSparkleUpdate(): void {
-  if (replacingStaleUpdate) {
+  if (replacingStaleUpdate || hasPendingUpdate()) {
     return
   }
   sparkleUpdateEpoch += 1
@@ -189,7 +198,7 @@ function openUpdateWindow(): void {
   if (isUpdateWindowOpen() && updateWindow) {
     updateWindow.show()
     updateWindow.focus()
-    updateWindow.webContents.send('update:state', state)
+    sendUpdateState(updateWindow)
     if (state.background) {
       setState({ background: false })
     }
@@ -222,7 +231,9 @@ function openUpdateWindow(): void {
 
   updateWindow.on('ready-to-show', () => {
     updateWindow?.show()
-    updateWindow?.webContents.send('update:state', state)
+    if (updateWindow) {
+      sendUpdateState(updateWindow)
+    }
   })
   updateWindow.on('close', (event) => {
     if (updateWindow && !updateWindow.isClosable()) {
@@ -292,6 +303,9 @@ async function initSparkle(): Promise<void> {
 
   sparkle.setEventHandler((event) => {
     if (event.type === 'checking') {
+      if (hasPendingUpdate()) {
+        return
+      }
       downloadCancelled = false
       if (replacingStaleUpdate) {
         replacingStaleUpdate = false
@@ -306,6 +320,9 @@ async function initSparkle(): Promise<void> {
       return
     }
     if (event.type === 'update-available') {
+      if (hasPendingUpdate()) {
+        return
+      }
       const version = event.version ?? ''
       presentOrReplaceSparkleUpdate(version, () => {
         if (!['downloading', 'extracting', 'downloaded', 'installing'].includes(state.phase)) {
@@ -323,31 +340,44 @@ async function initSparkle(): Promise<void> {
     }
     if (event.type === 'download-progress') {
       const extracting = event.phase === 'apply'
+      const rawPercent =
+        typeof event.percent === 'number' && !Number.isNaN(event.percent)
+          ? Math.min(100, Math.max(0, event.percent))
+          : null
+      let mappedPercent = state.percent
+      if (rawPercent !== null) {
+        mappedPercent = extracting
+          ? Math.round(90 + rawPercent * 0.1)
+          : Math.round(rawPercent * 0.9)
+      } else if (extracting) {
+        mappedPercent = Math.max(state.percent, 90)
+      }
       setState({
         phase: extracting ? 'extracting' : 'downloading',
-        percent: readPercent(event.percent),
-        message: extracting ? t('update.preparing') : t('update.downloading'),
+        percent: Math.max(state.percent, mappedPercent),
+        message: extracting ? t('update.extracting') : t('update.downloading'),
         background: !isUpdateWindowOpen()
       })
       return
     }
     if (event.type === 'update-downloaded') {
       const version = event.version ?? state.version
-      presentOrReplaceSparkleUpdate(version, () => {
-        setState({
-          phase: 'downloaded',
-          version,
-          percent: 100,
-          message: t('update.downloaded'),
-          background: !isUpdateWindowOpen()
-        })
-        if (installing) {
-          sparkle?.installUpdateNow()
-        }
+      setState({
+        phase: 'downloaded',
+        version,
+        percent: 100,
+        message: t('update.downloaded'),
+        background: !isUpdateWindowOpen()
       })
+      if (installing) {
+        sparkle?.installUpdateNow()
+      }
       return
     }
     if (event.type === 'update-not-available') {
+      if (hasPendingUpdate()) {
+        return
+      }
       setState({
         phase: 'not-available',
         version: '',
@@ -364,6 +394,9 @@ async function initSparkle(): Promise<void> {
     if (event.type === 'error') {
       if (replacingStaleUpdate || dropNextSparkleError) {
         dropNextSparkleError = false
+        return
+      }
+      if (state.phase === 'downloaded' || state.phase === 'installing') {
         return
       }
       setState({
@@ -394,6 +427,9 @@ function initWindowsUpdater(): void {
     if (downloadCancelled) {
       return
     }
+    if (state.phase === 'downloaded' || state.phase === 'installing') {
+      return
+    }
     setState({
       phase: 'error',
       message: error instanceof Error ? error.message : t('update.failed'),
@@ -405,6 +441,9 @@ function initWindowsUpdater(): void {
     manualCheck = false
   })
   autoUpdater.on('checking-for-update', () => {
+    if (hasPendingUpdate()) {
+      return
+    }
     downloadCancelled = false
     setState({ phase: 'checking', message: t('update.checking'), percent: 0, background: false })
     if (manualCheck) {
@@ -412,7 +451,7 @@ function initWindowsUpdater(): void {
     }
   })
   autoUpdater.on('update-available', (info) => {
-    if (downloadCancelled) {
+    if (downloadCancelled || hasPendingUpdate()) {
       return
     }
     void presentWindowsUpdate(info)
@@ -447,6 +486,9 @@ function initWindowsUpdater(): void {
     resetIdleState()
   })
   autoUpdater.on('update-not-available', () => {
+    if (hasPendingUpdate()) {
+      return
+    }
     setState({
       phase: 'not-available',
       version: '',
@@ -618,13 +660,13 @@ function refreshDownloadedSparkleUpdate(version: string, phase: UpdateState['pha
 }
 
 export function checkForUpdatesManually(): void {
-  if (['downloading', 'extracting', 'installing'].includes(state.phase)) {
+  if (hasPendingUpdate()) {
     manualCheck = true
     openUpdateWindow()
     return
   }
 
-  if (state.phase === 'downloaded' || state.phase === 'available') {
+  if (state.phase === 'available') {
     manualCheck = true
     if (is.dev || !app.isPackaged) {
       openUpdateWindow()
@@ -635,7 +677,7 @@ export function checkForUpdatesManually(): void {
     setState({
       phase: 'checking',
       version,
-      percent: phase === 'downloaded' ? 100 : 0,
+      percent: 0,
       message: t('update.checking'),
       background: false
     })
@@ -720,8 +762,8 @@ function confirmUpdate(): void {
     return
   }
 
-  installing = true
   if (state.phase === 'downloaded') {
+    installing = true
     setState({ phase: 'installing', message: t('update.installing'), background: false })
     if (process.platform === 'darwin') {
       sparkle?.installUpdateNow()
@@ -790,6 +832,9 @@ export function registerUpdateIpc(): void {
   })
   ipcMain.handle('update:open', () => {
     openUpdateWindow()
+  })
+  ipcMain.handle('update:check', () => {
+    checkForUpdatesManually()
   })
   ipcMain.handle('update:resize', (_event, height: number) => {
     if (!updateWindow || updateWindow.isDestroyed() || !Number.isFinite(height)) {
