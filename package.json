@@ -30,14 +30,9 @@
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
-    "@vicons/ionicons5": "^0.13.0",
     "electron-sparkle-updater": "^0.5.3",
     "electron-store": "^12.0.0",
-    "electron-updater": "^6.8.11",
-    "naive-ui": "^2.45.3",
-    "pinia": "^4.1.1",
-    "vue": "^3.5.44",
-    "vue-i18n": "^11.5.3"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",
@@ -47,6 +42,7 @@
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@samuelluo/changeset-conventional-commits-root": "1.1.0",
     "@types/node": "^24.19.2",
+    "@vicons/ionicons5": "^0.13.0",
     "@vitejs/plugin-vue": "^6.0.10",
     "electron": "^44.7.2",
     "electron-builder": "^26.15.3",
@@ -55,10 +51,14 @@
     "eslint-plugin-vue": "^10.11.1",
     "husky": "^9.1.7",
     "lint-staged": "^17.7.0",
+    "naive-ui": "^2.45.3",
+    "pinia": "^4.1.1",
     "prettier": "^3.9.10",
     "typescript": "^5.9.3",
     "vite": "^8.3.4",
+    "vue": "^3.5.44",
     "vue-eslint-parser": "^10.4.1",
+    "vue-i18n": "^11.5.3",
     "vue-tsc": "^3.3.13"
   }
 }
