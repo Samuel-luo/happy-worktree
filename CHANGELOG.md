@@ -1,5 +1,11 @@
 # happy-worktree
 
+## 0.8.2
+
+### Patch Changes
+
+- perf: Trim Electron build size with fewer locales and dev deps (8ff9d36)
+
 ## 0.8.1
 
 ### Patch Changes
