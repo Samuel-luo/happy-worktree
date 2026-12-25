@@ -17,9 +17,6 @@ importers:
       '@electron-toolkit/utils':
         specifier: ^4.0.0
         version: 4.0.0(electron@44.13.3(supports-color@7.2.0))
-      '@vicons/ionicons5':
-        specifier: ^0.13.0
-        version: 0.13.0
       electron-sparkle-updater:
         specifier: ^0.5.3
         version: 0.5.3(patch_hash=6f8b3b9673bb9edf59d809d47a1a7f38c8731a4b57943963ccf7c341d759abf2)(electron@44.13.3(supports-color@7.2.0))
@@ -29,18 +26,6 @@ importers:
       electron-updater:
         specifier: ^6.8.11
         version: 6.8.11(supports-color@7.2.0)
-      naive-ui:
-        specifier: ^2.45.3
-        version: 2.45.3(vue@3.5.48(typescript@5.9.3))
-      pinia:
-        specifier: ^4.1.1
-        version: 4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3))
-      vue:
-        specifier: ^3.5.44
-        version: 3.5.48(typescript@5.9.3)
-      vue-i18n:
-        specifier: ^11.5.3
-        version: 11.5.3(vue@3.5.48(typescript@5.9.3))
     devDependencies:
       '@changesets/changelog-github':
         specifier: ^2.0.1
@@ -63,6 +48,9 @@ importers:
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.5
+      '@vicons/ionicons5':
+        specifier: ^0.13.0
+        version: 0.13.0
       '@vitejs/plugin-vue':
         specifier: ^6.0.10
         version: 6.1.2(vite@8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1))(vue@3.5.48(typescript@5.9.3))
@@ -87,6 +75,12 @@ importers:
       lint-staged:
         specifier: ^17.7.0
         version: 17.7.0
+      naive-ui:
+        specifier: ^2.45.3
+        version: 2.45.3(vue@3.5.48(typescript@5.9.3))
+      pinia:
+        specifier: ^4.1.1
+        version: 4.1.1(@vue/devtools-api@8.2.1)(typescript@5.9.3)(vue@3.5.48(typescript@5.9.3))
       prettier:
         specifier: ^3.9.10
         version: 3.10.3
@@ -96,9 +90,15 @@ importers:
       vite:
         specifier: ^8.3.4
         version: 8.4.4(@types/node@24.19.5)(jiti@2.7.0)(yaml@2.9.1)
+      vue:
+        specifier: ^3.5.44
+        version: 3.5.48(typescript@5.9.3)
       vue-eslint-parser:
         specifier: ^10.4.1
         version: 10.5.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
+      vue-i18n:
+        specifier: ^11.5.3
+        version: 11.5.3(vue@3.5.48(typescript@5.9.3))
       vue-tsc:
         specifier: ^3.3.13
         version: 3.4.3(typescript@5.9.3)

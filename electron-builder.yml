@@ -2,6 +2,9 @@ appId: com.happyworktree.app
 productName: Happy Worktree
 directories:
   buildResources: build
+electronLanguages:
+  - en
+  - zh-CN
 files:
   - '!**/.vscode/*'
   - '!src/*'
@@ -11,6 +14,7 @@ files:
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
   - '!**/node_modules/electron-sparkle-updater/native/vendor/**'
   - '!**/node_modules/electron-sparkle-updater/native/sparkle-chain.tar.xz'
+  - '!**/node_modules/{node-gyp,tar,undici}/**'
 asarUnpack:
   - resources/**
   - '**/node_modules/electron-sparkle-updater/native/build/Release/*.node'
